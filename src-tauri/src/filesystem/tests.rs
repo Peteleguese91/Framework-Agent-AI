@@ -458,3 +458,77 @@ fn ipc_contract_and_actor_risk() {
         RiskLevel::Dangerous
     ));
 }
+
+#[test]
+fn agent_write_and_destructive_require_approval_in_agent_mode() {
+    assert_eq!(
+        authorize(ToolActor::Agent, RiskLevel::Write, Some("AGENT"), false)
+            .unwrap_err()
+            .code,
+        FsErrorCode::PermissionDenied
+    );
+    assert_eq!(
+        authorize(
+            ToolActor::Agent,
+            RiskLevel::Destructive,
+            Some("AGENT"),
+            false
+        )
+        .unwrap_err()
+        .code,
+        FsErrorCode::PermissionDenied
+    );
+    assert!(authorize(ToolActor::Agent, RiskLevel::Write, Some("AGENT"), true).is_ok());
+    assert!(authorize(
+        ToolActor::Agent,
+        RiskLevel::Destructive,
+        Some("AGENT"),
+        true
+    )
+    .is_ok());
+
+    // AUTONOMOUS allows Write/Destructive without approval, still blocks Dangerous
+    assert!(authorize(
+        ToolActor::Agent,
+        RiskLevel::Write,
+        Some("AUTONOMOUS"),
+        false
+    )
+    .is_ok());
+    assert!(authorize(
+        ToolActor::Agent,
+        RiskLevel::Destructive,
+        Some("AUTONOMOUS"),
+        false
+    )
+    .is_ok());
+    assert_eq!(
+        authorize(
+            ToolActor::Agent,
+            RiskLevel::Dangerous,
+            Some("AUTONOMOUS"),
+            false
+        )
+        .unwrap_err()
+        .code,
+        FsErrorCode::PermissionDenied
+    );
+    assert!(authorize(
+        ToolActor::Agent,
+        RiskLevel::Dangerous,
+        Some("AUTONOMOUS"),
+        true
+    )
+    .is_ok());
+
+    // Invalid/missing mode for Agent fails closed
+    assert_eq!(
+        authorize(ToolActor::Agent, RiskLevel::Read, None, false)
+            .unwrap_err()
+            .code,
+        FsErrorCode::PermissionDenied
+    );
+
+    // User actor remains unaffected
+    assert!(authorize(ToolActor::User, RiskLevel::Dangerous, None, false).is_ok());
+}

@@ -1,16 +1,33 @@
 import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
+import { sqliteClient, type ProviderProfile } from "../storage";
 import { modelApi } from "./modelApi";
-import { localRuntimeApi, STOPPED_RUNTIME, type HardwareProfile, type LocalRuntimeConfig, type RuntimeDiscovery, type RuntimeStatus } from "./localRuntime";
+import {
+  localRuntimeApi,
+  STOPPED_RUNTIME,
+  type HardwareProfile,
+  type LocalRuntimeConfig,
+  type RuntimeDiscovery,
+  type RuntimeStatus,
+} from "./localRuntime";
 import { providerRegistry } from "./provider";
 import {
-  DEFAULT_SETTINGS, SQUARE_NUMBER_TOOL, normalizeModelError, providerSettingsSchema,
-  type ChatMessage, type ModelInfo, type ProviderSettings, type TokenUsage, type ToolCall,
+  DEFAULT_SETTINGS,
+  SQUARE_NUMBER_TOOL,
+  normalizeModelError,
+  providerSettingsSchema,
+  type ChatMessage,
+  type ModelInfo,
+  type ProviderSettings,
+  type TokenUsage,
+  type ToolCall,
 } from "./types";
 
 const STORAGE_KEY = "gravityforge.models.v1";
+const ACTIVE_PROFILE_ID = "default";
 const LOCAL_RUNTIME_KEY = "gravityforge.local-runtime.v1";
 const FIRST_RUN_KEY = "gravityforge.first-run.v1";
+
 export type ConnectionStatus = "disconnected" | "connecting" | "connected" | "error";
 export interface ConversationMessage extends ChatMessage { id: string }
 interface DeltaEvent { requestId: string; content: string }
@@ -32,29 +49,100 @@ interface ModelState {
 
 let listening: Promise<void> | null = null;
 let nextMessage = 1;
+let settingsEpoch = 0;
+let localConfigEpoch = 0;
+let persistQueue: Promise<void> = Promise.resolve();
 
 const DEFAULT_LOCAL_CONFIG: LocalRuntimeConfig = {
-  modelPath: "", useCustomRuntime: false, backend: "auto", contextLength: 32_768, cpuThreads: Math.max(1, Math.floor((globalThis.navigator?.hardwareConcurrency ?? 4) / 2)),
+  modelPath: "", useCustomRuntime: false, backend: "auto", contextLength: 32_768,
+  cpuThreads: Math.max(1, Math.floor((globalThis.navigator?.hardwareConcurrency ?? 4) / 2)),
   parallelism: 1, startupTimeoutMs: 120_000,
 };
 
-function loadLocalConfig(storage: Pick<Storage, "getItem">): LocalRuntimeConfig {
-  try {
-    const value = JSON.parse(storage.getItem(LOCAL_RUNTIME_KEY) ?? "null") as Partial<LocalRuntimeConfig> | null;
-    return value ? { ...DEFAULT_LOCAL_CONFIG, ...value } : DEFAULT_LOCAL_CONFIG;
-  } catch { return DEFAULT_LOCAL_CONFIG; }
+function parseLocalConfig(value: unknown): LocalRuntimeConfig {
+  let raw = value;
+  if (typeof raw === "string") {
+    try { raw = JSON.parse(raw) as unknown; }
+    catch { return DEFAULT_LOCAL_CONFIG; }
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return DEFAULT_LOCAL_CONFIG;
+  }
+  const obj = raw as Partial<LocalRuntimeConfig>;
+  return {
+    ...DEFAULT_LOCAL_CONFIG,
+    ...obj,
+    modelPath: typeof obj.modelPath === "string" ? obj.modelPath : DEFAULT_LOCAL_CONFIG.modelPath,
+    useCustomRuntime: typeof obj.useCustomRuntime === "boolean" ? obj.useCustomRuntime : DEFAULT_LOCAL_CONFIG.useCustomRuntime,
+    backend: obj.backend === "auto" || obj.backend === "vulkan" || obj.backend === "cuda" || obj.backend === "cpu"
+      ? obj.backend : DEFAULT_LOCAL_CONFIG.backend,
+    contextLength: typeof obj.contextLength === "number" && Number.isFinite(obj.contextLength) ? obj.contextLength : DEFAULT_LOCAL_CONFIG.contextLength,
+    cpuThreads: typeof obj.cpuThreads === "number" && Number.isFinite(obj.cpuThreads) ? obj.cpuThreads : DEFAULT_LOCAL_CONFIG.cpuThreads,
+    parallelism: typeof obj.parallelism === "number" && Number.isFinite(obj.parallelism) ? obj.parallelism : DEFAULT_LOCAL_CONFIG.parallelism,
+    startupTimeoutMs: typeof obj.startupTimeoutMs === "number" && Number.isFinite(obj.startupTimeoutMs) ? obj.startupTimeoutMs : DEFAULT_LOCAL_CONFIG.startupTimeoutMs,
+  };
 }
 
 export function isRemoteEndpoint(baseUrl: string): boolean {
   try { return !["localhost", "127.0.0.1", "::1"].includes(new URL(baseUrl).hostname.toLowerCase()); }
   catch { return false; }
 }
+
+export function parseProviderSettings(value: unknown): ProviderSettings {
+  let raw = value;
+  if (typeof raw === "string") {
+    try { raw = JSON.parse(raw) as unknown; }
+    catch { return DEFAULT_SETTINGS; }
+  }
+  const parsed = providerSettingsSchema.safeParse(raw);
+  return parsed.success ? parsed.data : DEFAULT_SETTINGS;
+}
+
 export function loadProviderSettings(storage: Pick<Storage, "getItem">): ProviderSettings {
   const raw = storage.getItem(STORAGE_KEY);
   if (!raw) return DEFAULT_SETTINGS;
-  try { return providerSettingsSchema.parse(JSON.parse(raw)); } catch { return DEFAULT_SETTINGS; }
+  return parseProviderSettings(raw);
 }
-function persist(settings: ProviderSettings): void { localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)); }
+
+function profileToSettings(profile: ProviderProfile): ProviderSettings {
+  return parseProviderSettings({
+    ...DEFAULT_SETTINGS,
+    ...profile.config,
+    provider: profile.provider,
+    baseUrl: profile.baseUrl,
+    model: profile.model,
+    capabilities: {
+      ...DEFAULT_SETTINGS.capabilities,
+      ...profile.capabilities,
+    },
+  });
+}
+
+function enqueuePersist(task: () => Promise<void>): Promise<void> {
+  const next = persistQueue.then(task, task);
+  persistQueue = next.catch(() => undefined);
+  return next;
+}
+
+async function persistSettings(settings: ProviderSettings, apiKey?: string): Promise<void> {
+  await sqliteClient.saveProviderProfile({
+    id: ACTIVE_PROFILE_ID,
+    name: settings.provider,
+    provider: settings.provider,
+    baseUrl: settings.baseUrl,
+    model: settings.model,
+    config: settings,
+    capabilities: settings.capabilities,
+    isDefault: true,
+  });
+  if (apiKey !== undefined) {
+    await sqliteClient.setProviderApiKey(
+      ACTIVE_PROFILE_ID,
+      apiKey.trim().length > 0 ? apiKey : null,
+    );
+  }
+}
+
 function text(error: unknown): string { return normalizeModelError(error).message; }
 function toApiMessage(message: ConversationMessage): ChatMessage {
   return { role: message.role, content: message.content, name: message.name, toolCallId: message.toolCallId, toolCalls: message.toolCalls };
@@ -63,7 +151,7 @@ function toApiMessage(message: ConversationMessage): ChatMessage {
 function appendDelta(state: ModelState, requestId: string, content: string): Partial<ModelState> {
   if (!state.generating || state.activeRequestId && state.activeRequestId !== requestId) return {};
   const messages = state.messages.map((message, index) => index === state.messages.length - 1 && message.role === "assistant"
-    ? { ...message, content: (message.content ?? "") + content } : message);
+    ? { ...message, content: (typeof message.content === "string" ? message.content : "") + content } : message);
   return { messages, activeRequestId: requestId };
 }
 
@@ -72,10 +160,37 @@ export const useModelStore = create<ModelState>((set, get) => ({
   localConfig: DEFAULT_LOCAL_CONFIG, runtime: STOPPED_RUNTIME, hardware: null, discovery: null,
   messages: [], usage: null, activeRequestId: null, generating: false, error: null,
   initialize: async () => {
-    const settings = loadProviderSettings(localStorage);
-    const localConfig = loadLocalConfig(localStorage);
-    const firstRun = localStorage.getItem(FIRST_RUN_KEY) !== "complete";
-    set({ settings, localConfig, settingsOpen: firstRun, remoteEndpoint: settings.provider !== "gravityforge-local" && isRemoteEndpoint(settings.baseUrl) });
+    const initSettingsEpoch = settingsEpoch;
+    const initLocalEpoch = localConfigEpoch;
+    try {
+      const [profiles, rawLocalConfig, firstRun] = await Promise.all([
+        sqliteClient.listProviderProfiles(),
+        sqliteClient.getSetting(LOCAL_RUNTIME_KEY),
+        sqliteClient.getSetting(FIRST_RUN_KEY),
+      ]);
+      const availableProfiles = Array.isArray(profiles) ? profiles : [];
+      const activeProfile = availableProfiles.find((profile) => profile.isDefault)
+        ?? availableProfiles.find((profile) => profile.id === ACTIVE_PROFILE_ID)
+        ?? availableProfiles[0];
+      const settings = activeProfile
+        ? profileToSettings(activeProfile)
+        : DEFAULT_SETTINGS;
+      const localConfig = parseLocalConfig(rawLocalConfig);
+      set((state) => ({
+        settingsOpen: firstRun!=="complete",
+        ...(initSettingsEpoch === settingsEpoch
+          ? {
+              settings,
+              remoteEndpoint: settings.provider !== "gravityforge-local" && isRemoteEndpoint(settings.baseUrl),
+            }
+          : { settings: state.settings, remoteEndpoint: state.remoteEndpoint }),
+        ...(initLocalEpoch === localConfigEpoch
+          ? { localConfig }
+          : { localConfig: state.localConfig }),
+      }));
+    } catch (error) {
+      set({ error: text(error) });
+    }
     if (!listening) {
       listening = Promise.all([
         listen<RuntimeStatus>("local-runtime-status", ({ payload }) => set({ runtime: payload })),
@@ -96,17 +211,27 @@ export const useModelStore = create<ModelState>((set, get) => ({
     await listening;
     try {
       const [runtime, hardware, discovery] = await Promise.all([localRuntimeApi.status(), localRuntimeApi.hardware(), localRuntimeApi.discovery()]);
-      set({ runtime, hardware, discovery, localConfig });
+      set({ runtime, hardware, discovery });
     } catch (error) { set({ error: text(error) }); }
   },
   openSettings: () => set({ settingsOpen: true }), closeSettings: () => set({ settingsOpen: false }),
   saveSettings: async (candidate, apiKey) => {
+    settingsEpoch += 1;
     const settings = providerSettingsSchema.parse(candidate);
-    await modelApi.setApiKey(apiKey);
-    persist(settings);
+    if (settings.provider === "openai-compatible") await modelApi.setApiKey(apiKey);
+    await enqueuePersist(() => persistSettings(settings, apiKey));
     set({ settings, models: [], connection: "disconnected", remoteEndpoint: settings.provider !== "gravityforge-local" && isRemoteEndpoint(settings.baseUrl), error: null });
   },
-  saveLocalConfig: (config) => { localStorage.setItem(LOCAL_RUNTIME_KEY, JSON.stringify(config)); localStorage.setItem(FIRST_RUN_KEY, "complete"); set({ localConfig: config }); },
+  saveLocalConfig: (config) => {
+    localConfigEpoch += 1;
+    set({ localConfig: config });
+    void enqueuePersist(async () => {
+      await sqliteClient.setSetting(LOCAL_RUNTIME_KEY, config);
+      await sqliteClient.setSetting(FIRST_RUN_KEY, "complete");
+    }).catch((error: unknown) => {
+      set({ error: text(error) });
+    });
+  },
   loadRuntime: async () => {
     set({ connection: "connecting", error: null });
     try {
@@ -119,8 +244,10 @@ export const useModelStore = create<ModelState>((set, get) => ({
   unloadRuntime: async () => {
     try {
       const runtime = await localRuntimeApi.stop();
+      settingsEpoch += 1;
       const settings = { ...get().settings, model: "", capabilities: { ...get().settings.capabilities, supportsTools: false, supportsStreaming: false } };
-      persist(settings); set({ runtime, settings, models: [], connection: "disconnected", error: null });
+      set({ runtime, settings, models: [], connection: "disconnected", error: null });
+      await enqueuePersist(() => persistSettings(settings));
     } catch (error) { set({ error: text(error) }); }
   },
   restartRuntime: async () => {
@@ -130,19 +257,42 @@ export const useModelStore = create<ModelState>((set, get) => ({
   },
   testCapabilities: async () => {
     try {
+      if (get().settings.provider !== "gravityforge-local") {
+        const capabilities = await modelApi.probeCapabilities(get().settings);
+        settingsEpoch += 1;
+        const settings = { ...get().settings, capabilities };
+        set({ settings, error: null });
+        await enqueuePersist(() => persistSettings(settings));
+        return;
+      }
       const capabilities = await localRuntimeApi.testCapabilities();
       const runtime = { ...get().runtime, capabilities };
+      settingsEpoch += 1;
       const settings = { ...get().settings, capabilities: { ...get().settings.capabilities, supportsTools: capabilities.toolCalling && capabilities.toolChoiceRequired, supportsStreaming: capabilities.streaming } };
-      persist(settings); set({ runtime, settings, error: capabilities.agentMode ? null : capabilities.detail ?? "Agent Mode unavailable" });
-    } catch (error) { set({ error: text(error) }); }
+      set({ runtime, settings, error: capabilities.agentMode ? null : capabilities.detail ?? "Agent Mode unavailable" });
+      await enqueuePersist(() => persistSettings(settings));
+    } catch (error) {
+      const settings = {
+        ...get().settings,
+        capabilities: {
+          ...get().settings.capabilities,
+          supportsTools: false,
+          agenticMode: "non-agentic" as const,
+          toolChoiceMode: "none" as const,
+        },
+      };
+      set({ settings, error: text(error) });
+    }
   },
   refreshModels: async () => {
     set({ connection: "connecting", error: null });
     try {
       const models = await providerRegistry.get(get().settings.provider).listModels(get().settings);
       const selected = models.some((model) => model.id === get().settings.model) ? get().settings.model : models[0]?.id ?? "";
+      settingsEpoch += 1;
       const settings = { ...get().settings, model: selected };
-      persist(settings); set({ models, settings, connection: "connected" });
+      set({ models, settings, connection: "connected" });
+      await enqueuePersist(() => persistSettings(settings));
     } catch (error) { set({ connection: "error", error: text(error) }); }
   },
   testConnection: async () => {
@@ -150,12 +300,18 @@ export const useModelStore = create<ModelState>((set, get) => ({
     try { await providerRegistry.get(get().settings.provider).healthCheck(get().settings); set({ connection: "connected" }); }
     catch (error) { set({ connection: "error", error: text(error) }); }
   },
-  selectModel: (model) => { const settings = { ...get().settings, model }; persist(settings); set({ settings }); },
+  selectModel: (model) => {
+    settingsEpoch += 1;
+    const settings = { ...get().settings, model };
+    set({ settings });
+    void enqueuePersist(() => persistSettings(settings)).catch((error: unknown) => {
+      set({ error: text(error) });
+    });
+  },
   send: async (content) => {
     const prompt = content.trim();
     if (!prompt || get().generating) return;
     if (!get().settings.model) { set({ error: "Select a model before sending a message" }); return; }
-    await get().initialize();
     const user: ConversationMessage = { id: String(nextMessage++), role: "user", content: prompt, toolCalls: [] };
     const assistant: ConversationMessage = { id: String(nextMessage++), role: "assistant", content: "", toolCalls: [] };
     const history = [...get().messages, user];

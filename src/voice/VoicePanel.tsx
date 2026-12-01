@@ -11,7 +11,7 @@ export function VoicePanel() {
     <div className="voice-level" aria-label={`Input level ${voice.inputLevel.level}`}><span>Input level: {voice.inputLevel.level}</span><div><i style={{ width: `${Math.min(100, voice.inputLevel.peak * 400)}%` }} /></div></div>
     {settingsOpen ? <VoiceSettings /> : null}
     {active ? <div className="voice-actions">
-      <button className="push-to-talk" disabled={!voice.settings.sttEnabled || (voice.busy && voice.status.phase !== "LISTENING") || voice.selfTest?.result !== "PASS_VOICE_SIGNAL_DETECTED" || voice.selfTest.deviceId !== voice.settings.inputDevice} onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); void voice.beginPushToTalk(); }} onPointerUp={() => void voice.endPushToTalk()} onPointerCancel={() => void voice.endPushToTalk()}>Hold to Talk</button>
+      <button className="push-to-talk" disabled={!voice.settings.sttEnabled || (voice.busy && voice.status.phase !== "LISTENING")} onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); void voice.beginPushToTalk(); }} onPointerUp={() => void voice.endPushToTalk()} onPointerCancel={() => void voice.endPushToTalk()}>Hold to Talk</button>
       {voice.status.phase === "SPEAKING" ? <button onClick={() => void voice.interruptSpeech()}>Stop speech</button> : null}
       <button className="danger-button" onClick={() => void voice.stopAgent()}>Stop all</button><button onClick={() => void voice.disable()}>Off</button>
     </div> : <button className="voice-enable" disabled={voice.busy} onClick={() => void voice.enable()}>Voice Features: OFF — Enable</button>}
@@ -24,7 +24,7 @@ export function VoicePanel() {
 
 function VoiceSettings() {
   const { settings, devices, hardware, updateSettings } = useVoiceStore();
-  const testMicrophone = useVoiceStore((state) => state.testMicrophone); const captureIntegrityTest = useVoiceStore((state) => state.captureIntegrityTest); const selfTest = useVoiceStore((state) => state.selfTest); const busy = useVoiceStore((state) => state.busy); const [advanced, setAdvanced] = useState(false); const [playBack, setPlayBack] = useState(true);
+  const testMicrophone = useVoiceStore((state) => state.testMicrophone); const testVoiceOutput = useVoiceStore((state) => state.testVoiceOutput); const captureIntegrityTest = useVoiceStore((state) => state.captureIntegrityTest); const selfTest = useVoiceStore((state) => state.selfTest); const busy = useVoiceStore((state) => state.busy); const [advanced, setAdvanced] = useState(false); const [playBack, setPlayBack] = useState(true);
   const inputs = devices.filter((device) => device.kind === "input" && (advanced || device.category === "Microphone"));
   const modelName = settings.sttModelPath.split("/").at(-1) || "Not configured"; const estimatedMemory = modelName.includes("medium") ? "~2.0 GiB measured" : modelName.includes("small") ? "~752 MiB measured" : modelName.includes("base") ? "~285 MiB measured" : "Unknown";
   return <div className="voice-settings">
@@ -35,7 +35,8 @@ function VoiceSettings() {
     <label className="voice-check"><input type="checkbox" checked={settings.ttsEnabled} onChange={(e) => updateSettings({ ttsEnabled: e.target.checked })} />Voice Output / Text-to-Speech</label>
     <small>STT model: {modelName} · memory: {estimatedMemory} · status: {settings.enabled && settings.sttEnabled ? "READY (on demand)" : "UNLOADED"}</small>
     <small>TTS status: {settings.enabled && settings.ttsEnabled ? "READY (on demand)" : "UNLOADED"} · Continuous Conversation: OFF · Wake Word: OFF</small>
-    <fieldset disabled={!settings.sttEnabled}>
+    {!settings.sttEnabled ? <small>Whisper/STT unavailable or disabled. Microphone diagnostics and AI voice output remain available.</small> : null}
+    <fieldset>
     <label>Input<select value={settings.inputDevice} onChange={(e) => updateSettings({ inputDevice: e.target.value })}>{inputs.map((d) => <option key={d.id} value={d.id}>{d.category}: {d.name}{d.isDefault ? " (default)" : ""}{!d.available ? " — unavailable" : ""}</option>)}</select></label>
     <label className="voice-check"><input type="checkbox" checked={advanced} onChange={(e) => setAdvanced(e.target.checked)} />Show monitor/virtual/unknown inputs</label>
     {devices.find((device) => device.id === settings.inputDevice) ? <small>{devices.find((device) => device.id === settings.inputDevice)?.sampleSpecification} · node {devices.find((device) => device.id === settings.inputDevice)?.nodeId ?? "?"} · profile {devices.find((device) => device.id === settings.inputDevice)?.profile} · gain {devices.find((device) => device.id === settings.inputDevice)?.volumePercent}%</small> : null}
@@ -49,11 +50,13 @@ function VoiceSettings() {
     <label>STT runtime<input value={settings.sttExecutable} onChange={(e) => updateSettings({ sttExecutable: e.target.value })} /></label>
     <label>VAD threshold<input type="number" min="0.001" max="1" step="0.001" value={settings.vadThreshold} onChange={(e) => updateSettings({ vadThreshold: Number(e.target.value) })} /></label>
     <label>Silence timeout<input type="number" min="100" max="5000" value={settings.silenceTimeoutMs} onChange={(e) => updateSettings({ silenceTimeoutMs: Number(e.target.value) })} /></label>
+    <button type="button" onClick={() => updateSettings({ minimumSpeechMs: 180, silenceTimeoutMs: 450, speechRate: 1.08 })}>Use fast-response profile</button>
     <label className="voice-check"><input type="checkbox" checked={settings.useVad} onChange={(e) => updateSettings({ useVad: e.target.checked })} />Use VAD segment</label>
     <label className="voice-check"><input type="checkbox" checked={settings.diagnosticMode} onChange={(e) => updateSettings({ diagnosticMode: e.target.checked })} />Preserve diagnostic audio</label>
     {settings.diagnosticMode ? <label>Diagnostic directory<input value={settings.diagnosticDirectory} onChange={(e) => updateSettings({ diagnosticDirectory: e.target.value })} placeholder="Existing local directory" /></label> : null}
     </fieldset>
     <fieldset disabled={!settings.ttsEnabled}>
+    <button type="button" disabled={busy} onClick={() => void testVoiceOutput()}>Test AI Voice</button>
     <label>TTS engine<select value={settings.ttsEngine} onChange={(e) => updateSettings({ ttsEngine: e.target.value as "piper" | "espeak", ttsExecutable: e.target.value === "piper" ? "piper" : "espeak-ng" })}><option value="espeak">espeak-ng</option><option value="piper">Piper</option></select></label>
     <label>TTS voice<input value={settings.ttsVoice} onChange={(e) => updateSettings({ ttsVoice: e.target.value })} placeholder={settings.language === "it" ? "it" : "en"} /></label>
     {settings.ttsEngine === "piper" ? <><label>Piper model<input value={settings.ttsModelPath} onChange={(e) => updateSettings({ ttsModelPath: e.target.value })} /></label><label>Piper config<input value={settings.ttsConfigPath} onChange={(e) => updateSettings({ ttsConfigPath: e.target.value })} /></label></> : null}

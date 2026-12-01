@@ -462,44 +462,441 @@ fn execute(root: &Path, request: ExecRequest) -> Result<ExecResult, String> {
     })
 }
 
-fn agent_command_is_dangerous(request: &ExecRequest) -> bool {
-    let name = Path::new(&request.command)
-        .file_stem()
-        .and_then(|value| value.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    let dangerous = [
-        "rm", "rmdir", "del", "erase", "sudo", "shutdown", "reboot", "mkfs", "diskpart", "format",
-        "chmod", "chown",
-    ];
-    let interpreters = [
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CommandRisk {
+    Safe,
+    Moderate,
+    Dangerous,
+}
+
+fn contains_shell_operators(text: &str) -> bool {
+    text.contains("&&")
+        || text.contains("||")
+        || text.contains("$(")
+        || text
+            .chars()
+            .any(|ch| matches!(ch, ';' | '|' | '`' | '<' | '>' | '\n' | '\r' | '&'))
+}
+
+fn strip_matching_quotes(value: &str) -> &str {
+    let trimmed = value.trim();
+    if trimmed.len() >= 2
+        && ((trimmed.starts_with('"') && trimmed.ends_with('"'))
+            || (trimmed.starts_with('\'') && trimmed.ends_with('\'')))
+    {
+        &trimmed[1..trimmed.len() - 1]
+    } else {
+        trimmed
+    }
+}
+
+fn is_env_assignment(token: &str) -> bool {
+    let Some((key, _)) = token.split_once('=') else {
+        return false;
+    };
+    let mut chars = key.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    (first.is_ascii_alphabetic() || first == '_')
+        && chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+}
+
+fn split_command_tokens(input: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut current = String::new();
+    let mut quote: Option<char> = None;
+
+    for ch in input.chars() {
+        match quote {
+            Some(q) if ch == q => {
+                quote = None;
+            }
+            Some(_) => current.push(ch),
+            None if ch == '"' || ch == '\'' => {
+                quote = Some(ch);
+            }
+            None if ch.is_whitespace() => {
+                if !current.is_empty() {
+                    tokens.push(std::mem::take(&mut current));
+                }
+            }
+            None => current.push(ch),
+        }
+    }
+    if !current.is_empty() {
+        tokens.push(current);
+    }
+    tokens
+}
+
+fn has_executable_extension(segment: &str) -> bool {
+    let lower = segment.to_ascii_lowercase();
+    [".exe", ".cmd", ".bat", ".com", ".ps1"]
+        .iter()
+        .any(|ext| lower.ends_with(ext))
+}
+
+fn executable_stem(command: &str) -> String {
+    let normalized = strip_matching_quotes(command).replace('\\', "/");
+    let basename = normalized
+        .rsplit('/')
+        .find(|segment| !segment.is_empty())
+        .unwrap_or("");
+    let lower = basename.to_ascii_lowercase();
+    for ext in [".exe", ".cmd", ".bat", ".com", ".ps1"] {
+        if let Some(stripped) = lower.strip_suffix(ext) {
+            return stripped.to_owned();
+        }
+    }
+    lower
+}
+
+fn is_outside_path_token(raw: &str) -> bool {
+    let unquoted = strip_matching_quotes(raw);
+    if unquoted.is_empty() {
+        return false;
+    }
+    let normalized = unquoted.replace('\\', "/");
+    if normalized.starts_with('/') {
+        return true;
+    }
+    if normalized == "~" || normalized.starts_with("~/") {
+        return true;
+    }
+    let bytes = normalized.as_bytes();
+    if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+        return true;
+    }
+    normalized.split('/').any(|segment| segment == "..")
+}
+
+fn is_outside_workspace_arg(arg: &str) -> bool {
+    if is_outside_path_token(arg) {
+        return true;
+    }
+    if let Some((_, value)) = arg.split_once('=') {
+        return is_outside_path_token(value);
+    }
+    false
+}
+
+fn is_dangerous_executable(stem: &str) -> bool {
+    const DANGEROUS_EXES: &[&str] = &[
+        "rm",
+        "rmdir",
+        "del",
+        "erase",
+        "sudo",
+        "shutdown",
+        "reboot",
+        "mkfs",
+        "diskpart",
+        "format",
+        "chmod",
+        "chown",
+        "dd",
+        "mv",
+        "curl",
+        "wget",
         "sh",
         "bash",
         "zsh",
+        "dash",
+        "fish",
+        "ksh",
         "cmd",
         "powershell",
         "pwsh",
         "python",
+        "python2",
         "python3",
         "node",
         "deno",
+        "bun",
+        "perl",
+        "ruby",
+        "awk",
+        "gawk",
+        "mawk",
+        "nawk",
+        "env",
+        "xargs",
     ];
-    let outside = request.args.iter().any(|argument| {
-        let path = Path::new(argument);
-        path.is_absolute()
-            || path
-                .components()
-                .any(|part| matches!(part, std::path::Component::ParentDir))
-    });
-    let destructive_git = name == "git"
-        && matches!(
-            request.args.first().map(String::as_str),
-            Some("reset" | "clean")
-        );
-    outside
-        || dangerous.contains(&name.as_str())
-        || interpreters.contains(&name.as_str())
-        || destructive_git
+    DANGEROUS_EXES.contains(&stem)
+        || stem.starts_with("mkfs.")
+        || stem.starts_with("python3.")
+        || stem.starts_with("python2.")
+}
+
+fn git_config_assignment_is_dangerous(assignment: &str) -> bool {
+    let lower = assignment.to_ascii_lowercase();
+    let (key, value) = lower.split_once('=').unwrap_or((lower.as_str(), ""));
+    key.starts_with("alias.")
+        || matches!(
+            key,
+            "core.sshcommand" | "core.fsmonitor" | "uploadpack" | "remote.origin.uploadpack"
+        )
+        || value.trim_start().starts_with('!')
+}
+
+fn classify_git_risk(args: &[String]) -> CommandRisk {
+    let mut index = 0usize;
+    let mut has_unsafe_global_flag = false;
+    let mut subcommand: Option<&str> = None;
+    let mut subcommand_index = 0usize;
+
+    while index < args.len() {
+        let arg = args[index].as_str();
+        if arg == "--" {
+            index += 1;
+            if index < args.len() {
+                subcommand = Some(args[index].as_str());
+                subcommand_index = index;
+            }
+            break;
+        }
+        if !arg.starts_with('-') {
+            subcommand = Some(arg);
+            subcommand_index = index;
+            break;
+        }
+        if matches!(arg, "--exec-path" | "--upload-pack")
+            || arg.starts_with("--exec-path=")
+            || arg.starts_with("--upload-pack=")
+        {
+            return CommandRisk::Dangerous;
+        }
+        if arg == "-c" {
+            has_unsafe_global_flag = true;
+            if let Some(assignment) = args.get(index + 1) {
+                if git_config_assignment_is_dangerous(assignment) {
+                    return CommandRisk::Dangerous;
+                }
+            }
+            index += 2;
+            continue;
+        }
+        if let Some(rest) = arg.strip_prefix("-c") {
+            has_unsafe_global_flag = true;
+            let assignment = rest.strip_prefix('=').unwrap_or(rest);
+            if git_config_assignment_is_dangerous(assignment) {
+                return CommandRisk::Dangerous;
+            }
+            index += 1;
+            continue;
+        }
+        if matches!(
+            arg,
+            "-C" | "--git-dir" | "--work-tree" | "--namespace" | "--super-prefix" | "--config-env"
+        ) {
+            index += 2;
+            continue;
+        }
+        if arg.starts_with("-C")
+            || arg.starts_with("--git-dir=")
+            || arg.starts_with("--work-tree=")
+            || arg.starts_with("--namespace=")
+            || arg.starts_with("--super-prefix=")
+            || arg.starts_with("--config-env=")
+        {
+            index += 1;
+            continue;
+        }
+        if matches!(
+            arg,
+            "-p" | "--paginate"
+                | "--no-pager"
+                | "--bare"
+                | "--no-replace-objects"
+                | "--literal-pathspecs"
+                | "--glob-pathspecs"
+                | "--noglob-pathspecs"
+                | "--icase-pathspecs"
+                | "--no-optional-locks"
+                | "--no-lazy-fetch"
+                | "-P"
+        ) {
+            index += 1;
+            continue;
+        }
+        has_unsafe_global_flag = true;
+        index += 1;
+    }
+
+    let Some(sub) = subcommand else {
+        return CommandRisk::Moderate;
+    };
+    let sub_lower = sub.to_ascii_lowercase();
+    let rest = &args[subcommand_index + 1..];
+
+    match sub_lower.as_str() {
+        "reset" | "clean" => CommandRisk::Dangerous,
+        "push" => {
+            let forced = rest.iter().any(|arg| {
+                let lower = arg.to_ascii_lowercase();
+                lower == "--force"
+                    || lower == "-f"
+                    || lower == "--force-with-lease"
+                    || lower.starts_with("--force-with-lease=")
+                    || lower == "--force-if-includes"
+                    || (lower.starts_with('-')
+                        && !lower.starts_with("--")
+                        && lower[1..].contains('f'))
+                    || (!arg.starts_with('-') && arg.starts_with('+'))
+            });
+            if forced {
+                CommandRisk::Dangerous
+            } else {
+                CommandRisk::Moderate
+            }
+        }
+        "status" | "diff" | "log" | "show" => {
+            if has_unsafe_global_flag {
+                CommandRisk::Moderate
+            } else {
+                CommandRisk::Safe
+            }
+        }
+        _ => CommandRisk::Moderate,
+    }
+}
+
+fn classify_command_risk_inner(command: &str, args: &[String], depth: u8) -> CommandRisk {
+    if depth > 4 {
+        return CommandRisk::Dangerous;
+    }
+    let trimmed = command.trim();
+    if trimmed.is_empty() {
+        return CommandRisk::Moderate;
+    }
+    if contains_shell_operators(trimmed) {
+        return CommandRisk::Dangerous;
+    }
+
+    let unquoted = strip_matching_quotes(trimmed);
+    let first_ws_token = unquoted.split_whitespace().next().unwrap_or("");
+    let normalized = unquoted.replace('\\', "/");
+    let has_path_sep = normalized.contains('/');
+    let last_segment = normalized.rsplit('/').next().unwrap_or("");
+    let looks_like_spaced_exe_path =
+        has_path_sep && has_executable_extension(last_segment) && !unquoted.contains(" -");
+
+    if is_env_assignment(first_ws_token)
+        || (last_segment.chars().any(char::is_whitespace) && !looks_like_spaced_exe_path)
+    {
+        let tokens = split_command_tokens(trimmed);
+        let mut remaining: Vec<String> = tokens
+            .into_iter()
+            .skip_while(|tok| is_env_assignment(tok))
+            .collect();
+        remaining.extend(args.iter().cloned());
+        if let Some((inner_cmd, inner_args)) = remaining.split_first() {
+            return classify_command_risk_inner(inner_cmd, inner_args, depth + 1);
+        }
+        return CommandRisk::Dangerous;
+    }
+
+    if normalized.split('/').any(|segment| segment == "..") {
+        return CommandRisk::Dangerous;
+    }
+
+    if args.iter().any(|arg| is_outside_workspace_arg(arg)) {
+        return CommandRisk::Dangerous;
+    }
+
+    let stem = executable_stem(unquoted);
+    if is_dangerous_executable(&stem) {
+        return CommandRisk::Dangerous;
+    }
+
+    if stem == "find" {
+        let has_dangerous_find_flag = args.iter().any(|arg| {
+            let lower = arg.to_ascii_lowercase();
+            let flag = lower.split('=').next().unwrap_or("");
+            matches!(flag, "-exec" | "-execdir" | "-delete" | "-ok" | "-okdir")
+        });
+        return if has_dangerous_find_flag {
+            CommandRisk::Dangerous
+        } else {
+            CommandRisk::Moderate
+        };
+    }
+
+    if stem == "git" {
+        return classify_git_risk(args);
+    }
+
+    if matches!(
+        stem.as_str(),
+        "pwd" | "ls" | "dir" | "cat" | "type" | "rg" | "grep" | "findstr" | "where" | "which"
+    ) {
+        return CommandRisk::Safe;
+    }
+
+    if stem == "npm" {
+        let first = args.first().map(String::as_str);
+        if first == Some("test") {
+            return CommandRisk::Safe;
+        }
+        if first == Some("run")
+            && matches!(
+                args.get(1).map(String::as_str),
+                Some("build" | "test" | "lint" | "typecheck" | "check")
+            )
+        {
+            return CommandRisk::Safe;
+        }
+        return CommandRisk::Moderate;
+    }
+
+    if stem == "cargo" {
+        if matches!(
+            args.first().map(String::as_str),
+            Some("test" | "check" | "clippy" | "build")
+        ) {
+            return CommandRisk::Safe;
+        }
+        return CommandRisk::Moderate;
+    }
+
+    CommandRisk::Moderate
+}
+
+pub(crate) fn classify_command_risk(command: &str, args: &[String]) -> CommandRisk {
+    classify_command_risk_inner(command, args, 0)
+}
+
+#[allow(dead_code)]
+fn agent_command_is_dangerous(request: &ExecRequest) -> bool {
+    matches!(
+        classify_command_risk(&request.command, &request.args),
+        CommandRisk::Dangerous
+    )
+}
+
+fn authorize_exec(request: &ExecRequest) -> Result<(), String> {
+    let Some(actor) = request.actor else {
+        return Err("Terminal execution requires an explicit actor".into());
+    };
+    if !matches!(actor, TerminalActor::Agent) {
+        return Ok(());
+    }
+    let Some(mode) = request.approval_mode.as_deref() else {
+        return Err("Agent terminal execution requires a valid approval mode".into());
+    };
+    if !matches!(mode, "AGENT" | "AUTONOMOUS") {
+        return Err("Agent terminal execution requires a valid approval mode".into());
+    }
+    match classify_command_risk(&request.command, &request.args) {
+        CommandRisk::Dangerous if !request.approved => {
+            Err("Dangerous agent terminal execution requires explicit approval".into())
+        }
+        CommandRisk::Moderate if mode == "AGENT" && !request.approved => {
+            Err("Moderate agent terminal execution requires explicit approval in AGENT mode".into())
+        }
+        _ => Ok(()),
+    }
 }
 
 #[tauri::command]
@@ -507,20 +904,7 @@ pub async fn terminal_exec(
     request: ExecRequest,
     workspace: State<'_, WorkspaceState>,
 ) -> Result<ExecResult, String> {
-    if matches!(request.actor, Some(TerminalActor::Agent))
-        && !matches!(
-            request.approval_mode.as_deref(),
-            Some("AGENT" | "AUTONOMOUS")
-        )
-    {
-        return Err("Agent terminal execution requires a valid approval mode".into());
-    }
-    if matches!(request.actor, Some(TerminalActor::Agent))
-        && agent_command_is_dangerous(&request)
-        && !request.approved
-    {
-        return Err("Dangerous agent terminal execution requires explicit approval".into());
-    }
+    authorize_exec(&request)?;
     let root = workspace_root_from_state(&workspace)?;
     tauri::async_runtime::spawn_blocking(move || execute(&root, request))
         .await
@@ -642,5 +1026,252 @@ mod tests {
             });
         assert!(String::from_utf8_lossy(&output).contains("reply:hello"));
         assert!(child.wait().unwrap().success());
+    }
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| (*s).to_owned()).collect()
+    }
+
+    #[test]
+    fn classifies_extended_dangerous_commands_and_bypass_vectors() {
+        for exe in [
+            "rm",
+            "rmdir",
+            "del",
+            "erase",
+            "sudo",
+            "shutdown",
+            "reboot",
+            "mkfs",
+            "mkfs.ext4",
+            "diskpart",
+            "format",
+            "chmod",
+            "chown",
+            "dd",
+            "mv",
+            "curl",
+            "wget",
+            "sh",
+            "bash",
+            "zsh",
+            "dash",
+            "fish",
+            "ksh",
+            "cmd",
+            "powershell",
+            "pwsh",
+            "python",
+            "python2",
+            "python3",
+            "python3.12",
+            "node",
+            "deno",
+            "bun",
+            "perl",
+            "ruby",
+            "awk",
+            "gawk",
+            "mawk",
+            "nawk",
+            "env",
+            "xargs",
+        ] {
+            assert_eq!(
+                classify_command_risk(exe, &[]),
+                CommandRisk::Dangerous,
+                "expected {exe} to be Dangerous"
+            );
+        }
+
+        // find dangerous vs plain
+        assert_eq!(
+            classify_command_risk("find", &args(&[".", "-name", "*.rs"])),
+            CommandRisk::Moderate
+        );
+        for flag in ["-exec", "-execdir", "-delete", "-ok", "-okdir"] {
+            assert_eq!(
+                classify_command_risk("find", &args(&[".", flag, "echo", "{}"])),
+                CommandRisk::Dangerous,
+                "expected find {flag} to be Dangerous"
+            );
+        }
+
+        // git variants
+        assert_eq!(
+            classify_command_risk("git", &args(&["status"])),
+            CommandRisk::Safe
+        );
+        assert_eq!(
+            classify_command_risk("git", &args(&["-C", "subpkg", "status"])),
+            CommandRisk::Safe
+        );
+        assert_eq!(
+            classify_command_risk("git", &args(&["--no-pager", "diff"])),
+            CommandRisk::Safe
+        );
+        assert_eq!(
+            classify_command_risk("git", &args(&["-C", "subpkg", "reset", "--hard"])),
+            CommandRisk::Dangerous
+        );
+        assert_eq!(
+            classify_command_risk("git", &args(&["-c", "user.name=Dev", "clean", "-fd"])),
+            CommandRisk::Dangerous
+        );
+        assert_eq!(
+            classify_command_risk("git", &args(&["-c", "user.name=Dev", "status"])),
+            CommandRisk::Moderate
+        );
+        assert_eq!(
+            classify_command_risk("git", &args(&["-c", "alias.st=!sh", "status"])),
+            CommandRisk::Dangerous
+        );
+        assert_eq!(
+            classify_command_risk("git", &args(&["--exec-path=/tmp/x", "status"])),
+            CommandRisk::Dangerous
+        );
+        assert_eq!(
+            classify_command_risk("git", &args(&["--upload-pack", "evil", "status"])),
+            CommandRisk::Dangerous
+        );
+        for push_args in [
+            vec!["push", "--force"],
+            vec!["push", "-f"],
+            vec!["push", "-fu"],
+            vec!["push", "--force-with-lease"],
+            vec!["push", "--force-with-lease=main:abc"],
+            vec!["push", "--force-if-includes"],
+            vec!["push", "origin", "+main:main"],
+            vec!["-C", "repo", "push", "--force"],
+        ] {
+            let owned: Vec<String> = push_args.into_iter().map(str::to_owned).collect();
+            assert_eq!(
+                classify_command_risk("git", &owned),
+                CommandRisk::Dangerous,
+                "expected git {owned:?} to be Dangerous"
+            );
+        }
+        assert_eq!(
+            classify_command_risk("git", &args(&["push", "origin", "main"])),
+            CommandRisk::Moderate
+        );
+
+        // Path normalization, env prefixes, shell operators, spaced paths
+        assert_eq!(
+            classify_command_risk("/usr/bin/perl", &args(&["-e", "1"])),
+            CommandRisk::Dangerous
+        );
+        assert_eq!(
+            classify_command_risk(r"C:\Windows\System32\cmd.exe", &[]),
+            CommandRisk::Dangerous
+        );
+        assert_eq!(
+            classify_command_risk("../evil", &[]),
+            CommandRisk::Dangerous
+        );
+        assert_eq!(
+            classify_command_risk("FOO=bar perl -e 1", &[]),
+            CommandRisk::Dangerous
+        );
+        assert_eq!(
+            classify_command_risk("ls && rm -rf .", &[]),
+            CommandRisk::Dangerous
+        );
+        assert_eq!(
+            classify_command_risk("echo $(id)", &[]),
+            CommandRisk::Dangerous
+        );
+        assert_eq!(
+            classify_command_risk(r"C:\Program Files\MyApp\safe.exe", &[]),
+            CommandRisk::Moderate
+        );
+
+        // Cross-platform outside-workspace args
+        assert_eq!(
+            classify_command_risk("ls", &args(&[r"C:\Windows\System32"])),
+            CommandRisk::Dangerous
+        );
+        assert_eq!(
+            classify_command_risk("cat", &args(&["~/.ssh/id_rsa"])),
+            CommandRisk::Dangerous
+        );
+        assert_eq!(
+            classify_command_risk("cat", &args(&["--file=/etc/passwd"])),
+            CommandRisk::Dangerous
+        );
+        assert_eq!(
+            classify_command_risk(
+                "cargo",
+                &args(&["test", "--manifest-path", "src-tauri/Cargo.toml"])
+            ),
+            CommandRisk::Safe
+        );
+        assert_eq!(
+            classify_command_risk("npm", &args(&["run", "build"])),
+            CommandRisk::Safe
+        );
+        assert_eq!(
+            classify_command_risk("npm", &args(&["install"])),
+            CommandRisk::Moderate
+        );
+    }
+
+    #[test]
+    fn authorize_exec_enforces_agent_moderate_and_dangerous_policies() {
+        let safe_req = ExecRequest {
+            actor: Some(TerminalActor::Agent),
+            approval_mode: Some("AGENT".into()),
+            approved: false,
+            ..request("git", &["status"])
+        };
+        assert!(authorize_exec(&safe_req).is_ok());
+
+        let moderate_unapproved = ExecRequest {
+            actor: Some(TerminalActor::Agent),
+            approval_mode: Some("AGENT".into()),
+            approved: false,
+            ..request("npm", &["install"])
+        };
+        assert!(authorize_exec(&moderate_unapproved).is_err());
+
+        let moderate_approved = ExecRequest {
+            approved: true,
+            ..moderate_unapproved.clone()
+        };
+        assert!(authorize_exec(&moderate_approved).is_ok());
+
+        let moderate_autonomous = ExecRequest {
+            approval_mode: Some("AUTONOMOUS".into()),
+            ..moderate_unapproved
+        };
+        assert!(authorize_exec(&moderate_autonomous).is_ok());
+
+        let dangerous_autonomous_unapproved = ExecRequest {
+            actor: Some(TerminalActor::Agent),
+            approval_mode: Some("AUTONOMOUS".into()),
+            approved: false,
+            ..request("perl", &["-e", "1"])
+        };
+        assert!(authorize_exec(&dangerous_autonomous_unapproved).is_err());
+
+        let dangerous_approved = ExecRequest {
+            approved: true,
+            ..dangerous_autonomous_unapproved
+        };
+        assert!(authorize_exec(&dangerous_approved).is_ok());
+
+        let missing_actor = ExecRequest {
+            actor: None,
+            ..request("pwd", &[])
+        };
+        assert!(authorize_exec(&missing_actor).is_err());
+
+        let invalid_mode = ExecRequest {
+            actor: Some(TerminalActor::Agent),
+            approval_mode: Some("ASK".into()),
+            approved: true,
+            ..request("pwd", &[])
+        };
+        assert!(authorize_exec(&invalid_mode).is_err());
     }
 }

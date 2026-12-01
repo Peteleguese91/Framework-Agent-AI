@@ -3,6 +3,10 @@ import { useModelStore } from "../models/modelStore";
 import { useAgentStore } from "./agentStore";
 import { ComputerControl } from "../computer/ComputerControl";
 import { VoicePanel } from "../voice/VoicePanel";
+import { SubagentsPanel } from "../modules/subagents/SubagentsPanel";
+
+const displayContent = (content: ReturnType<typeof useModelStore.getState>["messages"][number]["content"]): string =>
+  typeof content === "string" ? content : content?.filter((part) => part.type === "text").map((part) => part.text).join("\n") ?? "";
 
 export function AgentPanel() {
   const agent = useAgentStore();
@@ -18,7 +22,7 @@ export function AgentPanel() {
         <div className="pulse-orb" />
         <h2>{settings.model ? settings.model : "Ready when connected"}</h2>
         <p>This panel is a direct model chat. Tool calls are displayed for inspection and are never executed.</p>
-      </div> : <div className="chat-messages">{messages.map((message) => <article key={message.id} className={`chat-message ${message.role}`}><strong>{message.role}</strong><div>{message.content || (generating && message.role === "assistant" ? "…" : "")}</div>{message.toolCalls.map((call) => <details key={call.id} className="tool-call"><summary>Tool call: {call.function.name}</summary><pre>{JSON.stringify(call.function.arguments, null, 2)}</pre><small>Not executed</small></details>)}</article>)}</div>}
+      </div> : <div className="chat-messages">{messages.map((message) => <article key={message.id} className={`chat-message ${message.role}`}><strong>{message.role}</strong><div>{displayContent(message.content) || (generating && message.role === "assistant" ? "…" : "")}</div>{message.toolCalls.map((call) => <details key={call.id} className="tool-call"><summary>Tool call: {call.function.name}</summary><pre>{JSON.stringify(call.function.arguments, null, 2)}</pre><small>Not executed</small></details>)}</article>)}</div>}
       {usage ? <div className="token-usage">Input {usage.prompt_tokens} · Output {usage.completion_tokens} · Total {usage.total_tokens}</div> : null}
       {error ? <div className="model-error" role="alert">{error}<button onClick={clearError}>×</button></div> : null}
       <div className="composer"><textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); submit(); } }} disabled={!settings.model || generating} placeholder={settings.model ? "Message model…" : "Configure and select a model…"} aria-label="Model prompt" />
@@ -38,6 +42,7 @@ function AgentTaskPanel() {
   };
   return <aside className="side-panel agent-panel">
     <div className="panel-heading"><span>{mode} ENGINE</span>{task && !active ? <button onClick={clear}>New</button> : null}</div>
+    <SubagentsPanel />
     <ComputerControl />
     <VoicePanel />
     {!task ? <div className="agent-empty"><div className="pulse-orb"/><h2>Controlled autonomous loop</h2><p>Set a goal. GravityForge will inspect, act, observe, and verify through the registered tools.</p></div> : <>
@@ -46,7 +51,7 @@ function AgentTaskPanel() {
       <section className="agent-events"><small>ACTIONS</small>{events.map((event, index) => <div key={`${event.at}-${index}`}><time>{new Date(event.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</time><span>{event.summary}</span></div>)}</section>
       {task.modifiedFiles.length ? <section className="agent-files"><small>FILES CHANGED</small>{task.modifiedFiles.map((file) => <div key={file}>{file}</div>)}</section> : null}
       {task.finalResult ? <article className="agent-result">{task.finalResult}</article> : null}
-      <div className="agent-controls">{task.status === "PAUSED" ? <button onClick={resume}>Resume</button> : active ? <button onClick={pause}>Pause</button> : null}{active ? <button className="danger-button" onClick={() => void stop()}>Stop</button> : null}</div>
+      <div className="agent-controls">{task.status === "PAUSED" ? <button onClick={() => resume()}>Resume</button> : active ? <button onClick={() => pause()}>Pause</button> : null}{active ? <button className="danger-button" onClick={() => void stop()}>Stop</button> : null}</div>
     </>}
     {approval ? <section className="approval-card" role="alertdialog" aria-label="Agent approval"><strong>{approval.risk}: {approval.tool}</strong><p>{approval.reason}</p><pre>{JSON.stringify(approval.arguments, null, 2)}</pre><div><button onClick={() => resolveApproval("REJECT")}>Reject</button><button className="primary-button" onClick={() => resolveApproval("APPROVE_ONCE")}>Approve once</button></div></section> : null}
     {error ? <div className="model-error">{error}</div> : null}

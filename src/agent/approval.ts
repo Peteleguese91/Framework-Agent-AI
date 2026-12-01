@@ -8,7 +8,7 @@ export class ApprovalManager {
 
   requiresApproval(mode: Exclude<AgentMode, "ASK">, risk: AgentRisk): boolean {
     if (risk === "DANGEROUS") return true;
-    return mode === "AGENT" ? false : false;
+    return mode === "AGENT" && risk === "MODERATE";
   }
 
   async authorize(mode: Exclude<AgentMode, "ASK">, request: ApprovalRequest): Promise<boolean> {

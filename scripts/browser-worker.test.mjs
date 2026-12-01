@@ -1,0 +1,12 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+const script = new URL("./browser-worker.mjs", import.meta.url).pathname;
+const request = (value) => { const run=spawnSync(process.execPath,[script],{input:`${JSON.stringify(value)}\n`,encoding:"utf8",timeout:10_000}); assert.equal(run.status,0,run.stderr); return JSON.parse(run.stdout.trim()); };
+const invalid = request({ id: 1, action: "navigate", url: "file:///etc/passwd" });
+assert.equal(invalid.ok, false);
+assert.match(invalid.error, /unavailable|http/);
+const capability = request({ id: 2, action: "capabilities" });
+assert.equal(capability.ok, true);
+assert.equal(typeof capability.result.available, "boolean");
+assert.equal(capability.result.available, capability.result.engine !== "unavailable");
+console.log("browser worker protocol: ok");

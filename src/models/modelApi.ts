@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { ChatOptions, ChatResponse, ModelInfo, ProviderSettings } from "./types";
+import type { ChatOptions, ChatResponse, ModelCapabilities, ModelInfo, ProviderSettings } from "./types";
 import { chatMessageSchema, normalizeModelError, toolDefinitionSchema } from "./types";
 
 interface ProviderConfig { provider: string; baseUrl: string; model?: string; timeoutMs: number; retryOnce: boolean }
@@ -26,5 +26,6 @@ export const modelApi = {
   healthCheck: (settings: ProviderSettings) => call<void>("model_health_check", { config: config(settings) }),
   chat: (settings: ProviderSettings, options: ChatOptions) => call<ChatResponse>("model_chat", { request: request(settings, options) }),
   streamChat: (settings: ProviderSettings, options: ChatOptions) => call<string>("model_stream_chat", { request: request(settings, options) }),
+  probeCapabilities: (settings: ProviderSettings) => call<ModelCapabilities>("model_probe_capabilities", { config: config(settings) }),
   cancel: (requestId: string) => call<void>("model_cancel", { requestId }),
 };

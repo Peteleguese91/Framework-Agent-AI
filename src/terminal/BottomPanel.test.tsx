@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sqliteClient } from "../storage";
 import { BottomPanel } from "./BottomPanel";
 import { useTerminalStore } from "./terminalStore";
 import { useWorkspaceStore } from "../project/workspaceStore";
@@ -36,7 +37,13 @@ const terminal: TerminalInfo = {
 
 describe("terminal controls", () => {
   afterEach(cleanup);
-  beforeEach(() => {
+  beforeEach(async () => {
+    await Promise.all([
+      sqliteClient.setSetting("gravityforge.terminal.shell", null),
+      sqliteClient.setSetting("gravityforge.terminal.fontSize", null),
+      sqliteClient.setSetting("gravityforge.terminal.scrollback", null),
+      sqliteClient.setSetting("gravityforge.terminal.cursorStyle", null),
+    ]);
     vi.stubGlobal("ResizeObserver", class {
       observe() {}
       disconnect() {}
@@ -81,9 +88,38 @@ describe("terminal controls", () => {
   it("toggles the bottom panel from the top bar", () => {
     useUiStore.setState({ bottomPanelOpen: true });
     render(<TopBar />);
-    fireEvent.click(screen.getByTitle("Toggle bottom panel"));
+    fireEvent.click(screen.getByRole("button", { name: "View" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Terminal/ }));
     expect(useUiStore.getState().bottomPanelOpen).toBe(false);
   });
+
+  it("hydrates and persists terminal preferences across remounts", async () => {
+    await sqliteClient.setSetting("gravityforge.terminal.fontSize", 999); // out of range -> fallback 13
+
+    const first = render(<BottomPanel />);
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+
+    const shellInput = screen.getByLabelText<HTMLInputElement>("Shell");
+    const fontInput = screen.getByLabelText<HTMLInputElement>("Font size");
+    const scrollbackInput = screen.getByLabelText<HTMLInputElement>("Scrollback");
+    const cursorSelect = screen.getByLabelText<HTMLSelectElement>("Cursor");
+
+    expect(fontInput.value).toBe("13");
+
+    fireEvent.change(shellInput, { target: { value: "/bin/fish" } });
+    fireEvent.change(fontInput, { target: { value: "16" } });
+    fireEvent.change(scrollbackInput, { target: { value: "8000" } });
+    fireEvent.change(cursorSelect, { target: { value: "bar" } });
+    first.unmount();
+
+    render(<BottomPanel />);
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText<HTMLInputElement>("Shell").value).toBe("/bin/fish");
+      expect(screen.getByLabelText<HTMLInputElement>("Font size").value).toBe("16");
+      expect(screen.getByLabelText<HTMLInputElement>("Scrollback").value).toBe("8000");
+      expect(screen.getByLabelText<HTMLSelectElement>("Cursor").value).toBe("bar");
+    });
+  });
 });
-
-

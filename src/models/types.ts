@@ -3,6 +3,11 @@ import { z } from "zod";
 export const modelCapabilitiesSchema = z.object({
   supportsTools: z.boolean(), supportsVision: z.boolean(), supportsStreaming: z.boolean(),
   supportsReasoning: z.boolean(), contextWindow: z.number().int().min(1024), maxOutputTokens: z.number().int().min(1),
+  supportsChat: z.boolean().default(true),
+  toolChoiceMode: z.enum(["required", "auto", "none"]).default("none"),
+  agenticMode: z.enum(["agentic", "non-agentic"]).default("non-agentic"),
+  detectedVia: z.string().default("configuration"),
+  details: z.string().optional(),
 });
 
 export const providerSettingsSchema = z.object({
@@ -20,7 +25,7 @@ export const DEFAULT_SETTINGS: ProviderSettings = {
   provider: "gravityforge-local", baseUrl: "http://127.0.0.1/v1", model: "", temperature: 0.7, topP: 0.8,
   topK: 20, repetitionPenalty: 1.05, contextLength: 32_768, maxOutputTokens: 4_096, timeoutMs: 120_000,
   retryOnce: true,
-  capabilities: { supportsTools: false, supportsVision: false, supportsStreaming: false, supportsReasoning: false, contextWindow: 32_768, maxOutputTokens: 4_096 },
+  capabilities: { supportsTools: false, supportsVision: false, supportsStreaming: false, supportsReasoning: false, supportsChat: true, toolChoiceMode: "none", agenticMode: "non-agentic", detectedVia: "configuration", contextWindow: 32_768, maxOutputTokens: 4_096 },
 };
 
 export const toolDefinitionSchema = z.object({
@@ -35,8 +40,21 @@ export const toolCallSchema = z.object({
 });
 export type ToolCall = z.infer<typeof toolCallSchema>;
 
+export const chatContentPartSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("text"), text: z.string() }),
+  z.object({
+    type: z.literal("image_url"),
+    image_url: z.object({
+      url: z.string().refine((value) => /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value) || /^https:\/\//.test(value), "Image URL must be HTTPS or a supported data URL"),
+      detail: z.enum(["auto", "low", "high"]).optional(),
+    }),
+  }),
+]);
+export type ChatContentPart = z.infer<typeof chatContentPartSchema>;
+
 export const chatMessageSchema = z.object({
-  role: z.enum(["system", "user", "assistant", "tool"]), content: z.string().nullable(),
+  role: z.enum(["system", "user", "assistant", "tool"]),
+  content: z.union([z.string(), z.array(chatContentPartSchema).min(1)]).nullable(),
   name: z.string().optional(), toolCallId: z.string().optional(), toolCalls: z.array(toolCallSchema).default([]),
 });
 export type ChatMessage = z.infer<typeof chatMessageSchema>;

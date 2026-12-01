@@ -7,14 +7,15 @@ import { localRuntimeApi, type LocalRuntimeConfig, type ModelInspection, type Ru
 function number(value: string): number { return Number(value); }
 function size(bytes?: number): string { return bytes ? `${(bytes / 1024 ** 3).toFixed(2)} GiB` : "Unknown"; }
 
-function CapabilityRows({ capabilities }: { capabilities: RuntimeCapabilities }) {
+function CapabilityRows({ capabilities }: { capabilities?: RuntimeCapabilities }) {
+  const status = capabilities ?? { chat: false, streaming: false, toolCalling: false, toolChoiceRequired: false, agentMode: false };
   return <div className="capability-grid wide" aria-label="Runtime capabilities">
     <strong>Capability Status</strong>
-    <span>Chat <b className={capabilities.chat ? "pass" : "fail"}>{capabilities.chat ? "PASS" : "NOT TESTED / FAIL"}</b></span>
-    <span>Streaming <b className={capabilities.streaming ? "pass" : "fail"}>{capabilities.streaming ? "PASS" : "NOT TESTED / FAIL"}</b></span>
-    <span>Tool Calling <b className={capabilities.toolCalling ? "pass" : "fail"}>{capabilities.toolCalling ? "PASS" : "NOT TESTED / FAIL"}</b></span>
-    <span>tool_choice required <b className={capabilities.toolChoiceRequired ? "pass" : "fail"}>{capabilities.toolChoiceRequired ? "PASS" : "NOT TESTED / FAIL"}</b></span>
-    <span>Agent Mode <b className={capabilities.agentMode ? "pass" : "fail"}>{capabilities.agentMode ? "AVAILABLE" : "UNAVAILABLE"}</b></span>
+    <span>Chat <b className={status.chat ? "pass" : "fail"}>{status.chat ? "PASS" : "NOT TESTED / FAIL"}</b></span>
+    <span>Streaming <b className={status.streaming ? "pass" : "fail"}>{status.streaming ? "PASS" : "NOT TESTED / FAIL"}</b></span>
+    <span>Tool Calling <b className={status.toolCalling ? "pass" : "fail"}>{status.toolCalling ? "PASS" : "NOT TESTED / FAIL"}</b></span>
+    <span>tool_choice required <b className={status.toolChoiceRequired ? "pass" : "fail"}>{status.toolChoiceRequired ? "PASS" : "NOT TESTED / FAIL"}</b></span>
+    <span>Agent Mode <b className={status.agentMode ? "pass" : "fail"}>{status.agentMode ? "AVAILABLE" : "UNAVAILABLE"}</b></span>
   </div>;
 }
 
@@ -24,6 +25,7 @@ export function ModelSettings() {
   const [local, setLocal] = useState<LocalRuntimeConfig>(store.localConfig);
   const [validation, setValidation] = useState<string | null>(null);
   const [inspection, setInspection] = useState<ModelInspection | null>(null);
+  const [apiKey, setApiKey] = useState("");
   useEffect(() => {
     if (store.settingsOpen) { setDraft(store.settings); setLocal(store.localConfig); setValidation(null); }
   }, [store.settingsOpen, store.settings, store.localConfig]);
@@ -44,18 +46,18 @@ export function ModelSettings() {
     const selected = await open({ multiple: false, directory: false });
     if (typeof selected === "string") localChange("binaryPath", selected);
   };
-  const apply = async (): Promise<boolean> => {
+  const apply = async (requireRunnableLocal = false): Promise<boolean> => {
     const normalized = isLocal
       ? { ...draft, baseUrl: "http://127.0.0.1/v1", contextLength: local.contextLength, capabilities: { ...draft.capabilities, contextWindow: local.contextLength } }
       : { ...draft, baseUrl: draft.baseUrl || "http://127.0.0.1:11434/v1" };
     const parsed = providerSettingsSchema.safeParse(normalized);
     if (!parsed.success) { setValidation(parsed.error.issues[0]?.message ?? "Invalid model settings"); return false; }
-    if (isLocal && (!local.modelPath.toLowerCase().endsWith(".gguf") || local.cpuThreads < 1 || local.parallelism < 1)) {
+    if (requireRunnableLocal && isLocal && (!local.modelPath.toLowerCase().endsWith(".gguf") || local.cpuThreads < 1 || local.parallelism < 1)) {
       setValidation("Select a GGUF model and use positive CPU threads and parallelism."); return false;
     }
     try {
       store.saveLocalConfig(local);
-      await store.saveSettings(parsed.data);
+      await store.saveSettings(parsed.data, apiKey);
       setValidation(null); return true;
     } catch (error) { setValidation(error instanceof Error ? error.message : String(error)); return false; }
   };
@@ -64,10 +66,14 @@ export function ModelSettings() {
     <section className="model-settings" role="dialog" aria-modal="true" aria-label="AI Runtime settings">
       <header><div><span>SETTINGS</span><h2>AI Runtime</h2></div><button onClick={store.closeSettings} aria-label="Close runtime settings">×</button></header>
       <div className="settings-grid">
-        <label>Runtime<select value={isLocal ? "gravityforge-local" : "ollama"} onChange={(event) => {
-          const provider = event.target.value as "gravityforge-local" | "ollama";
-          setDraft((current) => ({ ...current, provider, baseUrl: provider === "ollama" ? "http://127.0.0.1:11434/v1" : "http://127.0.0.1/v1", model: "", capabilities: { ...current.capabilities, supportsTools: false, supportsStreaming: provider === "ollama" } }));
-        }}><option value="gravityforge-local">GravityForge Local</option><option value="ollama">Ollama</option></select></label>
+        <label>Provider<select value={draft.provider} onChange={(event) => {
+          const provider = event.target.value as ProviderSettings["provider"];
+          const defaults: Record<ProviderSettings["provider"], string> = {
+            "gravityforge-local": "http://127.0.0.1/v1", ollama: "http://127.0.0.1:11434/v1",
+            "lm-studio": "http://127.0.0.1:1234/v1", "openai-compatible": "https://api.openai.com/v1",
+          };
+          setDraft((current) => ({ ...current, provider, baseUrl: defaults[provider], model: "", topK: provider === "openai-compatible" ? null : current.topK ?? 20, repetitionPenalty: provider === "openai-compatible" ? null : current.repetitionPenalty ?? 1.05, capabilities: { ...current.capabilities, supportsTools: false, supportsStreaming: provider !== "openai-compatible" } }));
+        }}><option value="gravityforge-local">GravityForge Local</option><option value="ollama">Ollama</option><option value="lm-studio">LM Studio</option><option value="openai-compatible">OpenAI Compatible</option></select></label>
 
         {isLocal ? <>
           <div className="runtime-summary wide">
@@ -75,7 +81,7 @@ export function ModelSettings() {
             <span>Runtime source <b>{store.runtime.runtimeSource ?? store.discovery?.source ?? "Bundled"}</b></span>
             <span>Local Runtime <b>{store.discovery?.llamaCppVersion ?? "Unavailable"}</b></span>
             <span>Runtime health <b>{store.runtime.state === "READY" ? "READY" : store.discovery?.health ?? store.runtime.state}</b></span>
-            {store.discovery?.warnings.map((warning) => <em key={warning}>{warning}</em>)}
+            {(store.discovery?.warnings ?? []).map((warning) => <em key={warning}>{warning}</em>)}
           </div>
           <label>Runtime State<input readOnly value={store.runtime.state} /></label>
           <label className="wide path-input">Model GGUF<input readOnly value={local.modelPath} placeholder="Select a local .gguf file" /><button type="button" onClick={() => void chooseModel()}>Browse</button></label>
@@ -94,8 +100,13 @@ export function ModelSettings() {
           {inspection ? <div className="model-inspection wide"><strong>Model compatibility estimate</strong><span>GGUF v{inspection.ggufVersion} · {size(inspection.sizeBytes)}</span><span>Estimated RAM: {size(inspection.estimatedRamBytes)}</span><span>{inspection.recommendation}</span><em>{inspection.warnings.join(" · ")}</em></div> : null}
           <CapabilityRows capabilities={store.runtime.capabilities} />
         </> : <>
-          <label className="wide">Ollama URL<input value={draft.baseUrl} onChange={(event) => change("baseUrl", event.target.value)} /></label>
-          <label className="wide">Model<select value={draft.model} onChange={(event) => change("model", event.target.value)}><option value="">Select a model</option>{store.models.map((model) => <option key={model.id} value={model.id}>{model.id}</option>)}</select></label>
+          <label className="wide">Provider URL<input type="url" value={draft.baseUrl} onChange={(event) => change("baseUrl", event.target.value)} /></label>
+          {draft.provider === "openai-compatible" ? <label className="wide">API Key<input type="password" autoComplete="off" value={apiKey} onChange={(event) => setApiKey(event.target.value)} /></label> : null}
+          <label className="wide">Model<select value={draft.model} onChange={(event) => change("model", event.target.value)}><option value="">Select a model</option>{(store.models ?? []).map((model) => <option key={model.id} value={model.id}>{model.id}</option>)}</select></label>
+          <div className="capability-grid wide" aria-label="Provider capabilities">
+            <span>Agent Mode <b className={store.settings.capabilities.supportsTools ? "pass" : "fail"}>{store.settings.capabilities.supportsTools ? "AGENTIC" : "NON-AGENTIC / UNAVAILABLE"}</b></span>
+            <span>Streaming <b className={store.settings.capabilities.supportsStreaming ? "pass" : "fail"}>{store.settings.capabilities.supportsStreaming ? "PASS" : "FAIL"}</b></span>
+          </div>
         </>}
 
         <label>Temperature<input type="number" step="0.1" min="0" max="2" value={draft.temperature} onChange={(event) => change("temperature", number(event.target.value))} /></label>
@@ -109,8 +120,9 @@ export function ModelSettings() {
           <button onClick={() => void store.unloadRuntime()} disabled={store.runtime.state === "STOPPED" || store.runtime.state === "STOPPING"}>Unload</button>
           <button onClick={() => void store.restartRuntime()} disabled={store.runtime.state !== "READY"}>Restart</button>
           <button onClick={() => void store.testCapabilities()} disabled={store.runtime.state !== "READY"}>Test Capabilities</button>
-          <button className="primary-button" onClick={() => void (async () => { if (await apply()) await store.loadRuntime(); })()} disabled={["STARTING", "LOADING_MODEL", "STOPPING"].includes(store.runtime.state)}>Load</button>
+          <button className="primary-button" onClick={() => void (async () => { if (await apply(true)) await store.loadRuntime(); })()} disabled={["STARTING", "LOADING_MODEL", "STOPPING"].includes(store.runtime.state)}>Load</button>
         </> : <>
+          <button onClick={() => void (async () => { if (await apply()) await store.testCapabilities(); })()} disabled={store.connection === "connecting"}>Test Capabilities</button>
           <button onClick={() => void (async () => { if (await apply()) await store.refreshModels(); })()} disabled={store.connection === "connecting"}>Refresh Models</button>
           <button onClick={() => void (async () => { if (await apply()) await store.testConnection(); })()} disabled={store.connection === "connecting"}>Test Connection</button>
         </>}

@@ -13,6 +13,7 @@ const api = vi.hoisted(() => ({
 vi.mock("./terminalApi", () => ({ terminalApi: api }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn().mockResolvedValue(() => {}) }));
 
+import { sqliteClient } from "../storage";
 import { useTerminalStore } from "./terminalStore";
 import type { TerminalInfo } from "./types";
 
@@ -24,8 +25,8 @@ function info(id: string): TerminalInfo {
 }
 
 describe("terminal sessions", () => {
-  beforeEach(() => {
-    localStorage.clear();
+  beforeEach(async () => {
+    await sqliteClient.setSetting("gravityforge.terminal.shell", null);
     Object.values(api).forEach((mock) => mock.mockReset());
     api.create.mockImplementation(() => Promise.resolve(info(String(api.create.mock.calls.length))));
     api.status.mockImplementation((id: string) => Promise.resolve(info(id)));
@@ -40,6 +41,16 @@ describe("terminal sessions", () => {
     expect(useTerminalStore.getState().activeId).toBe("2");
     useTerminalStore.getState().activate("1");
     expect(useTerminalStore.getState().activeId).toBe("1");
+  });
+
+  it("reads configured terminal shell from sqliteClient", async () => {
+    await sqliteClient.setSetting("gravityforge.terminal.shell", "/bin/zsh");
+    await useTerminalStore.getState().create("/workspace");
+    expect(api.create).toHaveBeenCalledWith("/workspace", "/bin/zsh");
+
+    await sqliteClient.setSetting("gravityforge.terminal.shell", "   ");
+    await useTerminalStore.getState().create("/workspace");
+    expect(api.create).toHaveBeenLastCalledWith("/workspace", undefined);
   });
 
   it("closes one session without closing another", async () => {
@@ -58,4 +69,3 @@ describe("terminal sessions", () => {
     expect(useTerminalStore.getState().terminals).toHaveLength(0);
   });
 });
-

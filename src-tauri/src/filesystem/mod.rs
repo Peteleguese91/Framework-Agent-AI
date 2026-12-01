@@ -1078,6 +1078,14 @@ fn authorize(
             FsErrorCode::PermissionDenied,
             "Dangerous agent action requires explicit approval",
         ))
+    } else if mode == Some("AGENT")
+        && matches!(risk, RiskLevel::Write | RiskLevel::Destructive)
+        && !approved
+    {
+        Err(FsError::new(
+            FsErrorCode::PermissionDenied,
+            "Write or destructive agent filesystem action requires explicit approval in AGENT mode",
+        ))
     } else {
         Ok(())
     }

@@ -1,43 +1,56 @@
-import { describe, expect, it } from "vitest";
-import { AUDIT_KEY, loadAgentAudits, saveAgentAudit, type ApprovalAuditEvent } from "./agentStore";
-import type { AgentEvent, AgentTask } from "./types";
+import { describe, expect, it, vi } from "vitest";
+import { createSqliteClient } from "../storage";
+import { loadAgentHistory, taskSummary } from "./agentStore";
+import type { AgentTask } from "./types";
 
-class MemoryStorage {
-  values = new Map<string, string>();
-  getItem(key: string) { return this.values.get(key) ?? null; }
-  setItem(key: string, value: string) { this.values.set(key, value); }
-}
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
-const task = (id: string): AgentTask => ({
-  id, goal: "Analyze read-only", mode: "AGENT", status: "COMPLETED", createdAt: 1, startedAt: 2, finishedAt: 3,
-  plan: ["Inspect"], steps: [], observations: [{ tool: "fs.list", status: "success", summary: "5 entries", truncated: false, durationMs: 4 }],
-  toolCalls: [{ id: "call-1", name: "fs.list", arguments: { path: "" }, risk: "SAFE", startedAt: 2, finishedAt: 3,
-    observation: { tool: "fs.list", status: "success", summary: "5 entries", truncated: false, durationMs: 4 } }],
-  modifiedFiles: [], commands: [], errors: [], verificationStatus: "NOT_REQUIRED", finalResult: "Five files found.", iteration: 2,
+const task = (id: string, createdAt: number): AgentTask => ({
+  id, goal: `Task ${id}`, mode: "AGENT", status: "COMPLETED", createdAt, startedAt: createdAt + 1,
+  finishedAt: createdAt + 2, plan: ["Inspect"], steps: [],
+  observations: [{ tool: "fs.list", status: "success", summary: "5 entries", truncated: false, durationMs: 4 }],
+  toolCalls: [], modifiedFiles: [], commands: [], errors: [], verificationStatus: "NOT_REQUIRED",
+  finalResult: "Five files found.", iteration: 2,
 });
 
-describe("agent audit persistence", () => {
-  it("persists the full task, ordered events, approvals and final response", () => {
-    const storage = new MemoryStorage();
-    const events: AgentEvent[] = [{ name: "agent.tool.completed", at: 3, summary: "5 entries", tool: "fs.list", risk: "SAFE" }];
-    const approvals: ApprovalAuditEvent[] = [];
-    saveAgentAudit(task("task-1"), events, approvals, storage);
-    const [audit] = loadAgentAudits(storage);
-    expect(audit.task.toolCalls[0]?.arguments).toEqual({ path: "" });
-    expect(audit.task.finalResult).toBe("Five files found.");
-    expect(audit.events).toEqual(events);
-    expect(audit.approvals).toEqual([]);
-    expect(storage.values.has(AUDIT_KEY)).toBe(true);
+describe("agent SQLite persistence helpers", () => {
+  it("builds an isolated UI summary from a stored task", () => {
+    const source = task("task-1", 10);
+    const summary = taskSummary({ id: source.id, goal: source.goal, status: source.status,
+      createdAt: source.createdAt, finishedAt: source.finishedAt ?? null,
+      modifiedFiles: source.modifiedFiles, commands: source.commands, finalResult: source.finalResult ?? null });
+    expect(summary).toMatchObject({ id: "task-1", commands: 0, finalResult: "Five files found." });
+    summary.modifiedFiles.push("mutated");
+    expect(source.modifiedFiles).toEqual([]);
   });
 
-  it("updates an existing task and retains only the latest twenty audits", () => {
-    const storage = new MemoryStorage();
-    for (let index = 0; index < 22; index += 1) saveAgentAudit(task(`task-${index}`), [], [], storage);
-    const updated = task("task-21"); updated.finalResult = "updated";
-    saveAgentAudit(updated, [], [], storage);
-    const audits = loadAgentAudits(storage);
-    expect(audits).toHaveLength(20);
-    expect(audits[0]?.task.finalResult).toBe("updated");
-    expect(audits.filter((audit) => audit.task.id === "task-21")).toHaveLength(1);
+  it("hydrates the newest twenty tasks across SQLite sessions without localStorage", async () => {
+    const getSpy = vi.spyOn(localStorage, "getItem");
+    const setSpy = vi.spyOn(localStorage, "setItem");
+    const client = createSqliteClient({ isTauri: () => false });
+    const first = await client.createSession({ title: "First", workspaceRoot: "/repo" });
+    const second = await client.createSession({ title: "Second", workspaceRoot: "/repo" });
+    for (let index = 0; index < 22; index += 1) {
+      const value = task(`task-${index}`, index * 10);
+      await client.saveTask({ ...value, sessionId: index % 2 ? first.id : second.id });
+    }
+
+    const history = await loadAgentHistory(client);
+    expect(history).toHaveLength(20);
+    expect(history[0]?.id).toBe("task-21");
+    expect(history.at(-1)?.id).toBe("task-2");
+    expect(getSpy).not.toHaveBeenCalled();
+    expect(setSpy).not.toHaveBeenCalled();
+  });
+
+  it("skips a session that cannot be read while hydrating other history", async () => {
+    const client = createSqliteClient({ isTauri: () => false });
+    const session = await client.createSession({ title: "Good" });
+    await client.saveTask({ ...task("good", 1), sessionId: session.id });
+    const wrapped = {
+      ...client,
+      listSessions: () => Promise.resolve([{ ...session, id: "missing" }, session]),
+    };
+    await expect(loadAgentHistory(wrapped)).resolves.toEqual([expect.objectContaining({ id: "good" })]);
   });
 });

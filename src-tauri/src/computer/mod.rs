@@ -4,10 +4,12 @@ use ashpd::desktop::{
     screenshot::Screenshot,
     PersistMode, Session,
 };
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
-    path::Path,
+    ffi::{OsStr, OsString},
+    path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -17,7 +19,26 @@ use std::{
 };
 use tauri::State;
 
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "windows")]
+mod windows;
+
 const MAX_TEXT_CHARS: usize = 4096;
+const MAX_MODEL_SCREENSHOT_BYTES: u64 = 8 * 1024 * 1024;
+
+fn png_data_url(bytes: &[u8]) -> Result<String, String> {
+    if bytes.len() as u64 > MAX_MODEL_SCREENSHOT_BYTES {
+        return Err(format!(
+            "Screenshot exceeds the {} MiB model-visibility limit",
+            MAX_MODEL_SCREENSHOT_BYTES / 1024 / 1024
+        ));
+    }
+    if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Err("Portal screenshot is not a valid PNG".into());
+    }
+    Ok(format!("data:image/png;base64,{}", BASE64.encode(bytes)))
+}
 
 #[derive(Debug)]
 struct PortalSession {
@@ -60,13 +81,13 @@ pub struct ComputerStatus {
     screenshot_requires_consent: bool,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct AuditEntry {
     timestamp_ms: u128,
     operation: String,
     arguments: Value,
-    risk: &'static str,
+    risk: String,
     approved: bool,
     outcome: String,
 }
@@ -150,6 +171,18 @@ impl ComputerRequest {
             Self::GetDisplays | Self::GetActiveWindow | Self::ListWindows | Self::Screenshot => {
                 "SAFE"
             }
+            Self::OpenApp {
+                application,
+                arguments,
+            } if application.contains('/')
+                || application.contains('\\')
+                || matches!(
+                    crate::terminal::classify_command_risk(application, arguments),
+                    crate::terminal::CommandRisk::Dangerous
+                ) =>
+            {
+                "DANGEROUS"
+            }
             Self::CloseWindow { .. } => "DANGEROUS",
             Self::Hotkey { keys } if dangerous_hotkey(keys) => "DANGEROUS",
             Self::TypeText { text } if sensitive_text(text) => "DANGEROUS",
@@ -214,24 +247,120 @@ impl ComputerController {
             Ok(())
         }
     }
-    fn log(&self, request: &ComputerRequest, approved: bool, outcome: String) {
+    pub fn record_audit(
+        &self,
+        request: &ComputerRequest,
+        actor: &str,
+        approved: bool,
+        outcome: String,
+        db: Option<&crate::db::DbState>,
+    ) -> Result<AuditEntry, String> {
+        let timestamp_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis();
         let entry = AuditEntry {
-            timestamp_ms: SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_millis(),
+            timestamp_ms,
             operation: request.name().into(),
             arguments: request.redacted(),
-            risk: request.risk(),
+            risk: request.risk().into(),
             approved,
-            outcome,
+            outcome: outcome.clone(),
         };
-        let mut audit = self.audit.lock().expect("computer audit lock poisoned");
-        audit.push(entry);
-        if audit.len() > 500 {
-            audit.remove(0);
+        {
+            let mut audit = self
+                .audit
+                .lock()
+                .map_err(|_| "computer audit lock poisoned".to_string())?;
+            audit.push(entry.clone());
+            if audit.len() > 500 {
+                audit.remove(0);
+            }
+        }
+        if let Some(db) = db {
+            db.append_audit(crate::db::AuditLogInput {
+                id: None,
+                category: "computer".into(),
+                action: entry.operation.clone(),
+                risk: entry.risk.clone(),
+                approved: Some(approved),
+                actor: actor.into(),
+                session_id: None,
+                task_id: None,
+                target: audit_target(request),
+                outcome: Some(outcome),
+                details: Some(entry.arguments.clone()),
+                created_at: Some(timestamp_ms as i64),
+            })
+            .map_err(|e| e.to_string())?;
+        }
+        Ok(entry)
+    }
+
+    pub fn read_audit_log(
+        &self,
+        db: Option<&crate::db::DbState>,
+    ) -> Result<Vec<AuditEntry>, String> {
+        if let Some(db) = db {
+            let mut rows = db
+                .query_audit(Some(crate::db::AuditQueryFilter {
+                    category: Some("computer".into()),
+                    limit: Some(500),
+                    ..Default::default()
+                }))
+                .map_err(|e| e.to_string())?;
+            rows.reverse();
+            return Ok(rows
+                .into_iter()
+                .map(|row| AuditEntry {
+                    timestamp_ms: row.created_at.max(0) as u128,
+                    operation: row.action,
+                    arguments: row.details.unwrap_or(Value::Null),
+                    risk: row.risk,
+                    approved: row.approved.unwrap_or(false),
+                    outcome: row.outcome.unwrap_or_default(),
+                })
+                .collect());
+        }
+        self.audit
+            .lock()
+            .map_err(|_| "Audit lock poisoned".to_string())
+            .map(|guard| guard.clone())
+    }
+}
+
+fn audit_target(request: &ComputerRequest) -> Option<String> {
+    match request {
+        ComputerRequest::OpenApp { application, .. } => Some(application.clone()),
+        ComputerRequest::FocusWindow { window_id } | ComputerRequest::CloseWindow { window_id } => {
+            Some(window_id.clone())
+        }
+        _ => None,
+    }
+}
+
+fn authorize_computer_request(
+    request: &ComputerRequest,
+    actor: &str,
+    approved: bool,
+    approval_mode: Option<&str>,
+) -> Result<(), String> {
+    if actor != "AGENT" {
+        return Err("Only AGENT may use Computer Control".into());
+    }
+    if let Some(mode) = approval_mode {
+        if !matches!(mode, "AGENT" | "AUTONOMOUS") {
+            return Err("Invalid approval mode for Computer Control".into());
         }
     }
+    let risk = request.risk();
+    if risk == "DANGEROUS" && !approved {
+        return Err("Dangerous computer action requires explicit approval".into());
+    }
+    if approval_mode == Some("AGENT") && risk != "SAFE" && !approved {
+        return Err("Moderate computer action requires explicit approval in AGENT mode".into());
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -241,10 +370,12 @@ pub async fn computer_status(
     let inner = controller.inner.lock().await;
     Ok(ComputerStatus {
         enabled: controller.enabled.load(Ordering::SeqCst),
-        backend: if cfg!(target_os = "linux") {
+        backend: if cfg!(target_os = "windows") {
+            "win32"
+        } else if std::env::var("XDG_SESSION_TYPE").unwrap_or_default() == "wayland" {
             "xdg-desktop-portal"
         } else {
-            "unsupported"
+            "x11-xdotool"
         },
         authorized: inner.portal.is_some(),
         display_count: inner.portal.as_ref().map_or(0, |p| p.streams.len()),
@@ -260,7 +391,26 @@ pub async fn computer_enable(
     controller.stop();
     controller.close_session().await;
     if std::env::var("XDG_SESSION_TYPE").unwrap_or_default() != "wayland" {
-        return Err("Only the consent-based Wayland portal backend is implemented".into());
+        #[cfg(target_os = "linux")]
+        {
+            let available = std::process::Command::new("xdotool")
+                .arg("version")
+                .output()
+                .map(|output| output.status.success())
+                .unwrap_or(false);
+            if !available {
+                return Err("X11 Computer Control requires xdotool in PATH".into());
+            }
+            controller.generation.fetch_add(1, Ordering::SeqCst);
+            controller.enabled.store(true, Ordering::SeqCst);
+            return computer_status(controller).await;
+        }
+        #[cfg(target_os = "windows")]
+        {
+            controller.generation.fetch_add(1, Ordering::SeqCst);
+            controller.enabled.store(true, Ordering::SeqCst);
+            return computer_status(controller).await;
+        }
     }
     let remote = RemoteDesktop::new()
         .await
@@ -330,12 +480,9 @@ pub async fn computer_stop(controller: State<'_, ComputerController>) -> Result<
 #[tauri::command]
 pub fn computer_audit_log(
     controller: State<'_, ComputerController>,
+    db: State<'_, crate::db::DbState>,
 ) -> Result<Vec<AuditEntry>, String> {
-    Ok(controller
-        .audit
-        .lock()
-        .map_err(|_| "Audit lock poisoned")?
-        .clone())
+    controller.read_audit_log(Some(&*db))
 }
 
 #[tauri::command]
@@ -343,27 +490,44 @@ pub async fn computer_execute(
     request: ComputerRequest,
     actor: String,
     approved: bool,
+    approval_mode: Option<String>,
     controller: State<'_, ComputerController>,
+    db: State<'_, crate::db::DbState>,
 ) -> Result<Value, String> {
-    if actor != "AGENT" {
-        return Err("Only AGENT may use Computer Control".into());
-    }
-    if request.risk() == "DANGEROUS" && !approved {
-        return Err("Dangerous computer action requires explicit approval".into());
+    if let Err(err) =
+        authorize_computer_request(&request, &actor, approved, approval_mode.as_deref())
+    {
+        let _ = controller.record_audit(
+            &request,
+            &actor,
+            approved,
+            format!("denied: {err}"),
+            Some(&*db),
+        );
+        return Err(err);
     }
     if !controller.enabled.load(Ordering::SeqCst) {
-        return Err("Computer Control is disabled; the user must enable it in the UI".into());
+        let err = "Computer Control is disabled; the user must enable it in the UI".to_string();
+        let _ = controller.record_audit(
+            &request,
+            &actor,
+            approved,
+            format!("denied: {err}"),
+            Some(&*db),
+        );
+        return Err(err);
     }
     let generation = controller.generation.load(Ordering::SeqCst);
     let result = execute(&controller, &request, generation).await;
-    controller.log(
-        &request,
-        approved,
-        match &result {
-            Ok(_) => "success".into(),
-            Err(e) => format!("failure: {e}"),
-        },
-    );
+    let outcome = match &result {
+        Ok(_) => "success".into(),
+        Err(e) => format!("failure: {e}"),
+    };
+    if result.is_ok() {
+        controller.record_audit(&request, &actor, approved, outcome, Some(&*db))?;
+    } else {
+        let _ = controller.record_audit(&request, &actor, approved, outcome, Some(&*db));
+    }
     result
 }
 
@@ -398,8 +562,11 @@ async fn execute(
                 .to_file_path()
                 .map_err(|_| "Screenshot portal returned a non-file URI")?;
             let (width, height) = png_dimensions(&path)?;
+            let bytes =
+                std::fs::read(&path).map_err(|e| format!("Cannot read portal screenshot: {e}"))?;
+            let data_url = png_data_url(&bytes)?;
             Ok(
-                json!({"path":path,"uri":uri.as_str(),"format":"png","width":width,"height":height,"modelVisible":false,"verification":"portal-screenshot"}),
+                json!({"path":path,"uri":uri.as_str(),"format":"png","width":width,"height":height,"modelVisible":true,"base64DataUrl":data_url,"dataUrl":data_url,"verification":"portal-screenshot"}),
             )
         }
         ComputerRequest::ListWindows => list_windows(),
@@ -650,15 +817,132 @@ fn valid_app(value: &str) -> bool {
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || "._+-".contains(c))
 }
-fn resolve_executable(app: &str) -> Option<std::path::PathBuf> {
+fn append_os_suffix(base: &Path, suffix: &str) -> PathBuf {
+    let mut os = OsString::from(base.as_os_str());
+    os.push(suffix);
+    PathBuf::from(os)
+}
+
+fn windows_pathext_entries(pathext_var: Option<&OsStr>) -> Vec<String> {
+    let parsed: Vec<String> = pathext_var
+        .map(|raw| {
+            raw.to_string_lossy()
+                .split(';')
+                .map(str::trim)
+                .filter(|item| !item.is_empty())
+                .map(|item| {
+                    if item.starts_with('.') {
+                        item.to_owned()
+                    } else {
+                        format!(".{item}")
+                    }
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    if parsed.is_empty() {
+        [".COM", ".EXE", ".BAT", ".CMD"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
+    } else {
+        parsed
+    }
+}
+
+fn candidate_executable_paths(
+    base: &Path,
+    app: &str,
+    pathext_var: Option<&OsStr>,
+    windows_semantics: bool,
+) -> Vec<PathBuf> {
+    let mut candidates = vec![base.to_path_buf()];
+    if windows_semantics {
+        let exts = windows_pathext_entries(pathext_var);
+        let lower_app = app.to_ascii_lowercase();
+        let already_has_ext = exts
+            .iter()
+            .any(|ext| lower_app.ends_with(&ext.to_ascii_lowercase()));
+        if !already_has_ext {
+            for ext in exts {
+                candidates.push(append_os_suffix(base, &ext));
+                let lower_ext = ext.to_ascii_lowercase();
+                if lower_ext != ext {
+                    candidates.push(append_os_suffix(base, &lower_ext));
+                }
+            }
+        }
+    }
+    candidates
+}
+
+fn is_executable_file(path: &Path, windows_semantics: bool) -> bool {
+    let Ok(meta) = std::fs::metadata(path) else {
+        return false;
+    };
+    if !meta.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    if !windows_semantics {
+        use std::os::unix::fs::PermissionsExt;
+        return (meta.permissions().mode() & 0o111) != 0;
+    }
+    let _ = windows_semantics;
+    true
+}
+
+fn has_unsafe_path_chars(value: &str) -> bool {
+    value.is_empty()
+        || value.chars().any(|ch| {
+            ch.is_control() || matches!(ch, ';' | '&' | '|' | '`' | '$' | '<' | '>' | '"' | '\'')
+        })
+        || value
+            .replace('\\', "/")
+            .split('/')
+            .any(|segment| segment == "..")
+}
+
+fn resolve_executable_with(
+    app: &str,
+    path_var: Option<&OsStr>,
+    pathext_var: Option<&OsStr>,
+    windows_semantics: bool,
+) -> Option<PathBuf> {
+    if has_unsafe_path_chars(app) {
+        return None;
+    }
+    if app.contains('/') || app.contains('\\') {
+        if app.len() > 4096 {
+            return None;
+        }
+        return candidate_executable_paths(Path::new(app), app, pathext_var, windows_semantics)
+            .into_iter()
+            .find(|candidate| is_executable_file(candidate, windows_semantics));
+    }
     if !valid_app(app) {
         return None;
     }
-    std::env::var_os("PATH")?
-        .to_string_lossy()
-        .split(':')
-        .map(|dir| Path::new(dir).join(app))
-        .find(|path| path.is_file())
+    let path_var = path_var?;
+    for dir in std::env::split_paths(path_var) {
+        let base = dir.join(app);
+        if let Some(found) = candidate_executable_paths(&base, app, pathext_var, windows_semantics)
+            .into_iter()
+            .find(|candidate| is_executable_file(candidate, windows_semantics))
+        {
+            return Some(found);
+        }
+    }
+    None
+}
+
+fn resolve_executable(app: &str) -> Option<PathBuf> {
+    resolve_executable_with(
+        app,
+        std::env::var_os("PATH").as_deref(),
+        std::env::var_os("PATHEXT").as_deref(),
+        cfg!(windows),
+    )
 }
 fn open_app(application: &str, arguments: &[String]) -> Result<Value, String> {
     if arguments.len() > 32 || arguments.iter().any(|a| a.len() > 1024 || a.contains('\0')) {
@@ -772,6 +1056,15 @@ fn focus_window(window_id: &str) -> Result<Value, String> {
 mod tests {
     use super::*;
     #[test]
+    fn model_visible_png_data_urls_are_bounded_and_typed() {
+        let png = b"\x89PNG\r\n\x1a\nsmall";
+        assert!(png_data_url(png)
+            .unwrap()
+            .starts_with("data:image/png;base64,"));
+        assert!(png_data_url(b"not an image").is_err());
+        assert!(png_data_url(&vec![0; MAX_MODEL_SCREENSHOT_BYTES as usize + 1]).is_err());
+    }
+    #[test]
     fn validates_app_and_redaction() {
         assert!(valid_app("kate"));
         assert!(!valid_app("kate; rm"));
@@ -797,6 +1090,204 @@ mod tests {
         assert!(validate_text("a\0b").is_err());
         assert!(key_keysym("F12").is_ok());
         assert!(key_keysym("F13").is_err());
+    }
+
+    #[test]
+    fn open_app_routes_through_extended_command_risk_and_explicit_paths() {
+        for app in [
+            "perl", "ruby", "awk", "env", "xargs", "curl", "wget", "dd", "mv", "bash",
+        ] {
+            assert_eq!(
+                ComputerRequest::OpenApp {
+                    application: app.into(),
+                    arguments: vec![],
+                }
+                .risk(),
+                "DANGEROUS",
+                "expected OpenApp {app} to be DANGEROUS"
+            );
+        }
+        assert_eq!(
+            ComputerRequest::OpenApp {
+                application: "find".into(),
+                arguments: vec![".".into(), "-exec".into(), "id".into()],
+            }
+            .risk(),
+            "DANGEROUS"
+        );
+        assert_eq!(
+            ComputerRequest::OpenApp {
+                application: "git".into(),
+                arguments: vec!["push".into(), "--force".into()],
+            }
+            .risk(),
+            "DANGEROUS"
+        );
+        assert_eq!(
+            ComputerRequest::OpenApp {
+                application: "/usr/bin/kate".into(),
+                arguments: vec![],
+            }
+            .risk(),
+            "DANGEROUS"
+        );
+        assert_eq!(
+            ComputerRequest::OpenApp {
+                application: "kate".into(),
+                arguments: vec!["src/main.rs".into()],
+            }
+            .risk(),
+            "MODERATE"
+        );
+    }
+
+    #[test]
+    fn authorize_computer_request_enforces_agent_moderate_and_preserves_none_compat() {
+        let moderate = ComputerRequest::OpenApp {
+            application: "kate".into(),
+            arguments: vec![],
+        };
+        let dangerous = ComputerRequest::OpenApp {
+            application: "perl".into(),
+            arguments: vec!["-e".into(), "1".into()],
+        };
+        let safe = ComputerRequest::Screenshot;
+
+        assert!(authorize_computer_request(&safe, "AGENT", false, Some("AGENT")).is_ok());
+        assert!(authorize_computer_request(&moderate, "AGENT", false, Some("AGENT")).is_err());
+        assert!(authorize_computer_request(&moderate, "AGENT", true, Some("AGENT")).is_ok());
+        assert!(authorize_computer_request(&moderate, "AGENT", false, Some("AUTONOMOUS")).is_ok());
+        // M1-B backward compatibility when approval_mode is omitted (None)
+        assert!(authorize_computer_request(&moderate, "AGENT", false, None).is_ok());
+        assert!(authorize_computer_request(&dangerous, "AGENT", false, None).is_err());
+        assert!(
+            authorize_computer_request(&dangerous, "AGENT", false, Some("AUTONOMOUS")).is_err()
+        );
+        assert!(authorize_computer_request(&dangerous, "AGENT", true, Some("AUTONOMOUS")).is_ok());
+        assert!(authorize_computer_request(&safe, "USER", true, Some("AGENT")).is_err());
+        assert!(authorize_computer_request(&safe, "AGENT", false, Some("UNKNOWN")).is_err());
+    }
+
+    #[test]
+    fn resolve_executable_handles_split_paths_unix_bits_windows_pathext_and_explicit_paths() {
+        let dir1 = tempfile::tempdir().unwrap();
+        let dir2 = tempfile::tempdir().unwrap();
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let non_exec = dir1.path().join("demo-app");
+            std::fs::write(&non_exec, "#!/bin/sh\n").unwrap();
+            std::fs::set_permissions(&non_exec, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+            let exec = dir2.path().join("demo-app");
+            std::fs::write(&exec, "#!/bin/sh\n").unwrap();
+            std::fs::set_permissions(&exec, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+            let joined = std::env::join_paths([dir1.path(), dir2.path()]).unwrap();
+            let resolved = resolve_executable_with("demo-app", Some(&joined), None, false);
+            assert_eq!(resolved.as_deref(), Some(exec.as_path()));
+        }
+
+        // Windows .exe / PATHEXT resolution (testable on Linux)
+        let win_exe = dir1.path().join("notepad.exe");
+        let win_cmd = dir2.path().join("my.tool.cmd");
+        std::fs::write(&win_exe, "MZ").unwrap();
+        std::fs::write(&win_cmd, "@echo off").unwrap();
+        let path_val = OsString::from(format!(
+            "{};{}",
+            dir1.path().display(),
+            dir2.path().display()
+        ));
+        // On Unix std::env::split_paths uses ':', so join_paths produces the native delimiter:
+        let joined = std::env::join_paths([dir1.path(), dir2.path()]).unwrap();
+        let _ = path_val;
+        assert_eq!(
+            resolve_executable_with(
+                "notepad",
+                Some(&joined),
+                Some(OsStr::new(".COM;.EXE;.BAT;.CMD")),
+                true
+            )
+            .as_deref(),
+            Some(win_exe.as_path())
+        );
+        assert_eq!(
+            resolve_executable_with(
+                "my.tool",
+                Some(&joined),
+                Some(OsStr::new(".COM;.EXE;.BAT;.CMD")),
+                true
+            )
+            .as_deref(),
+            Some(win_cmd.as_path())
+        );
+
+        // Explicit path with separator resolves directly and does NOT search PATH
+        let explicit = dir1.path().join("direct.exe");
+        std::fs::write(&explicit, "MZ").unwrap();
+        assert_eq!(
+            resolve_executable_with(
+                &explicit.to_string_lossy(),
+                Some(&joined),
+                Some(OsStr::new(".EXE")),
+                true
+            )
+            .as_deref(),
+            Some(explicit.as_path())
+        );
+        let missing_explicit = dir1.path().join("missing-notepad");
+        assert!(resolve_executable_with(
+            &missing_explicit.to_string_lossy(),
+            Some(&joined),
+            Some(OsStr::new(".EXE")),
+            true
+        )
+        .is_none());
+        assert!(resolve_executable_with("../notepad", Some(&joined), None, true).is_none());
+    }
+
+    #[test]
+    fn audit_log_persists_across_db_reopen_and_redacts_type_text() {
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join("computer-audit.sqlite");
+        let controller = ComputerController::default();
+
+        {
+            let db = crate::db::DbState::open_at(&db_path).unwrap();
+            let text_req = ComputerRequest::TypeText {
+                text: "my-super-secret-password".into(),
+            };
+            let app_req = ComputerRequest::OpenApp {
+                application: "kate".into(),
+                arguments: vec!["README.md".into()],
+            };
+            controller
+                .record_audit(&text_req, "AGENT", true, "success".into(), Some(&db))
+                .unwrap();
+            controller
+                .record_audit(&app_req, "AGENT", false, "denied: test".into(), Some(&db))
+                .unwrap();
+        }
+
+        let reopened = crate::db::DbState::open_at(&db_path).unwrap();
+        let fresh_controller = ComputerController::default();
+        let entries = fresh_controller.read_audit_log(Some(&reopened)).unwrap();
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].operation, "computer.type_text");
+        assert_eq!(entries[0].arguments["text"], "[REDACTED]");
+        assert_eq!(entries[0].risk, "DANGEROUS");
+        assert!(entries[0].approved);
+        assert_eq!(entries[0].outcome, "success");
+
+        assert_eq!(entries[1].operation, "computer.open_app");
+        assert_eq!(entries[1].risk, "MODERATE");
+        assert!(!entries[1].approved);
+        assert_eq!(entries[1].outcome, "denied: test");
+
+        // In-memory fallback still works when db is None
+        let fallback = controller.read_audit_log(None).unwrap();
+        assert_eq!(fallback.len(), 2);
     }
 }
 

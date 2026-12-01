@@ -45,11 +45,32 @@ pub struct ToolFunctionCall {
     pub arguments: Value,
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ChatContentPart {
+    Text { text: String },
+    ImageUrl { image_url: ImageUrlContent },
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+pub struct ImageUrlContent {
+    pub url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(untagged)]
+pub enum ChatContent {
+    Text(String),
+    Parts(Vec<ChatContentPart>),
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatMessage {
     pub role: MessageRole,
-    pub content: Option<String>,
+    pub content: Option<ChatContent>,
     #[serde(default)]
     pub name: Option<String>,
     #[serde(default)]
@@ -87,6 +108,22 @@ pub struct ChatRequest {
 pub struct ModelInfo {
     pub id: String,
     pub owned_by: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelCapabilities {
+    pub supports_chat: bool,
+    pub supports_streaming: bool,
+    pub supports_tools: bool,
+    pub tool_choice_mode: String,
+    pub supports_vision: bool,
+    pub supports_reasoning: bool,
+    pub agentic_mode: String,
+    pub detected_via: String,
+    pub details: String,
+    pub context_window: u32,
+    pub max_output_tokens: u32,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -238,6 +275,31 @@ fn endpoint(config: &ProviderConfig, resource: &str) -> Result<Url, ModelError> 
         ModelError::new(
             ModelErrorCode::InvalidConfig,
             "Provider endpoint cannot be constructed",
+        )
+    })
+}
+
+fn ollama_endpoint(config: &ProviderConfig, resource: &str) -> Result<Url, ModelError> {
+    // Native Ollama routes are `/api/chat` and `/api/tags` (NDJSON streaming),
+    // not the optional OpenAI compatibility `/v1/chat/completions` endpoint.
+    let mut base = Url::parse(&config.base_url)
+        .map_err(|_| ModelError::new(ModelErrorCode::InvalidConfig, "Base URL is invalid"))?;
+    if !matches!(base.scheme(), "http" | "https") {
+        return Err(ModelError::new(
+            ModelErrorCode::InvalidConfig,
+            "Base URL must use HTTP(S)",
+        ));
+    }
+    let path = base
+        .path()
+        .trim_end_matches('/')
+        .strip_suffix("/v1")
+        .unwrap_or(base.path().trim_end_matches('/'));
+    base.set_path(&format!("{path}/"));
+    base.join(&format!("api/{resource}")).map_err(|_| {
+        ModelError::new(
+            ModelErrorCode::InvalidConfig,
+            "Ollama endpoint cannot be constructed",
         )
     })
 }
@@ -624,8 +686,21 @@ async fn post_chat(
     key: Option<&str>,
     stream: bool,
 ) -> Result<reqwest::Response, ModelError> {
-    let url = endpoint(&request.config, "chat/completions")?;
-    let body = chat_body(request, stream)?;
+    let ollama_native = request.config.provider == "ollama";
+    let url = if ollama_native {
+        ollama_endpoint(&request.config, "chat")?
+    } else {
+        endpoint(&request.config, "chat/completions")?
+    };
+    let mut body = chat_body(request, stream)?;
+    if ollama_native {
+        body.as_object_mut().map(|object| {
+            object.remove("stream_options");
+            object.remove("max_tokens");
+            object.remove("top_p");
+            object.remove("temperature");
+        });
+    }
     let client = client(&request.config)?;
     let attempts = if request.config.retry_once { 2 } else { 1 };
     let mut last = None;
@@ -838,6 +913,97 @@ pub async fn model_health_check(
         .map(|_| ())
 }
 
+/// Probe tool calling without turning an unsupported HTTP 400 into a fatal UI error.
+/// Providers which reject `required` are retried with `auto`; if both are rejected
+/// they remain fully usable in chat-only (non-agentic) mode.
+#[tauri::command]
+pub async fn model_probe_capabilities(
+    config: ProviderConfig,
+    state: State<'_, ModelState>,
+    local_runtime: State<'_, LocalRuntimeManager>,
+) -> Result<ModelCapabilities, ModelError> {
+    let config = resolve_provider_config(&config, &local_runtime)?;
+    let model = config
+        .model
+        .clone()
+        .filter(|value| !value.trim().is_empty())
+        .ok_or_else(|| ModelError::new(ModelErrorCode::InvalidConfig, "Select a model first"))?;
+    let key = api_key(&state)?;
+    let url = endpoint(&config, "chat/completions")?;
+    let http = client(&config)?;
+    let tool = json!({
+        "type": "function",
+        "function": {
+            "name": "gravityforge_capability_probe",
+            "description": "Return the supplied value using this tool.",
+            "parameters": {"type":"object","properties":{"value":{"type":"integer"}},"required":["value"],"additionalProperties":false}
+        }
+    });
+    for mode in ["required", "auto"] {
+        let body = json!({
+            "model": model,
+            "messages": [{"role":"user","content":"Call gravityforge_capability_probe with value 1."}],
+            "tools": [tool], "tool_choice": mode, "stream": false, "max_tokens": 64
+        });
+        let response = with_auth(http.post(url.clone()).json(&body), key.as_deref())
+            .send()
+            .await
+            .map_err(ModelError::from_reqwest)?;
+        if response.status().is_success() {
+            let value: Value = response.json().await.map_err(|_| {
+                ModelError::new(
+                    ModelErrorCode::InvalidResponse,
+                    "Capability response is not valid JSON",
+                )
+            })?;
+            let supports_tools = value
+                .pointer("/choices/0/message/tool_calls/0/function/name")
+                .is_some();
+            return Ok(ModelCapabilities {
+                supports_chat: true,
+                supports_streaming: true,
+                supports_tools,
+                tool_choice_mode: if supports_tools {
+                    mode.into()
+                } else {
+                    "none".into()
+                },
+                supports_vision: false,
+                supports_reasoning: false,
+                agentic_mode: if supports_tools {
+                    "agentic".into()
+                } else {
+                    "non-agentic".into()
+                },
+                detected_via: format!("openai-{mode}-probe"),
+                details: if supports_tools {
+                    format!("Native tools verified with tool_choice={mode}")
+                } else {
+                    "Chat works, but no structured tool call was returned".into()
+                },
+                context_window: 32_768,
+                max_output_tokens: 4_096,
+            });
+        }
+        if response.status() != StatusCode::BAD_REQUEST {
+            map_http(response).await?;
+        }
+    }
+    Ok(ModelCapabilities {
+        supports_chat: true,
+        supports_streaming: true,
+        supports_tools: false,
+        tool_choice_mode: "none".into(),
+        supports_vision: false,
+        supports_reasoning: false,
+        agentic_mode: "non-agentic".into(),
+        detected_via: "openai-probe".into(),
+        details: "Provider supports chat but rejected structured tools".into(),
+        context_window: 32_768,
+        max_output_tokens: 4_096,
+    })
+}
+
 #[tauri::command]
 pub async fn model_chat(
     mut request: ChatRequest,
@@ -870,7 +1036,7 @@ pub async fn model_chat(
                 content: message
                     .get("content")
                     .and_then(Value::as_str)
-                    .map(str::to_owned),
+                    .map(|value| ChatContent::Text(value.to_owned())),
                 name: None,
                 tool_call_id: None,
                 tool_calls,
@@ -1031,6 +1197,33 @@ mod tests {
     }
 
     #[test]
+    fn serializes_multimodal_messages_in_openai_format() {
+        let message = ChatMessage {
+            role: MessageRole::User,
+            content: Some(ChatContent::Parts(vec![
+                ChatContentPart::Text {
+                    text: "Inspect".into(),
+                },
+                ChatContentPart::ImageUrl {
+                    image_url: ImageUrlContent {
+                        url: "data:image/png;base64,AAAA".into(),
+                        detail: Some("high".into()),
+                    },
+                },
+            ])),
+            name: None,
+            tool_call_id: None,
+            tool_calls: vec![],
+        };
+        let value = serde_json::to_value(message).unwrap();
+        assert_eq!(value.pointer("/content/1/type"), Some(&json!("image_url")));
+        assert_eq!(
+            value.pointer("/content/1/image_url/detail"),
+            Some(&json!("high"))
+        );
+    }
+
+    #[test]
     fn merges_and_validates_tool_call_deltas() {
         let mut pending = Vec::new();
         merge_tool_deltas(
@@ -1174,7 +1367,7 @@ mod tests {
                 },
                 messages: vec![ChatMessage {
                     role: MessageRole::User,
-                    content: Some("hello".into()),
+                    content: Some(ChatContent::Text("hello".into())),
                     name: None,
                     tool_call_id: None,
                     tool_calls: Vec::new(),

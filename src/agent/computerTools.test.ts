@@ -17,6 +17,13 @@ describe("Computer Control tool policy", () => {
     expect(registry.validate("computer.type_text", { text: "password=abc" }).risk).toBe("DANGEROUS");
     expect(registry.validate("computer.type_text", { text: "hello" }).risk).toBe("MODERATE");
   });
+  it("applies command risk classification to application launches", () => {
+    expect(registry.validate("computer.open_app", { application: "kate", arguments: ["README.md"] }).risk).toBe("MODERATE");
+    expect(registry.validate("computer.open_app", { application: "perl", arguments: ["-e", "1"] }).risk).toBe("DANGEROUS");
+    expect(registry.validate("computer.open_app", { application: "find", arguments: [".", "-okdir", "id", ";"] }).risk).toBe("DANGEROUS");
+    expect(registry.validate("computer.open_app", { application: "git", arguments: ["push", "-f"] }).risk).toBe("DANGEROUS");
+    expect(registry.validate("computer.open_app", { application: "notepad.exe", arguments: ["notes.txt"] }).risk).toBe("MODERATE");
+  });
   it("rejects malformed coordinates and commands", () => {
     expect(() => registry.validate("computer.click", { x: 1 })).toThrow();
     expect(() => registry.validate("computer.open_app", { application: "kate;rm" })).toThrow();

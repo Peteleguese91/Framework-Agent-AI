@@ -27,4 +27,12 @@ describe("provider registry", () => {
     expect(provider.supportsVision(settings)).toBe(true);
     expect(provider.capabilities(settings).contextWindow).toBe(32768);
   });
+
+  it("falls back to non-agentic capability when structured tool calls are absent", async () => {
+    const provider = new LMStudioProvider();
+    provider.healthCheck = () => Promise.resolve();
+    provider.chat = () => Promise.resolve({ message: { role: "assistant", content: "4", toolCalls: [] } });
+    const settings = { ...DEFAULT_SETTINGS, provider: "lm-studio" as const, capabilities: { ...DEFAULT_SETTINGS.capabilities, supportsTools: true } };
+    await expect(provider.detectCapabilities(settings)).resolves.toMatchObject({ supportsTools: false });
+  });
 });

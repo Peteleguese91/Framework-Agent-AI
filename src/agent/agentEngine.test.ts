@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import type { WorkspaceInfo } from "../project/types";
-import type { ChatMessage, ToolCall } from "../models/types";
+import { ModelProviderError, type ChatMessage, type ToolCall } from "../models/types";
 import { AgentEngine } from "./AgentEngine";
 import { ApprovalManager } from "./approval";
 import type { ModelTurnRunner } from "./modelTurn";
@@ -122,5 +122,50 @@ describe("AgentEngine", () => {
     const value = new AgentEngine("Wait", "AGENT", { runner, registry: new ToolRegistry([]), approvals: new ApprovalManager(() => undefined), workspace, onStop });
     const pending = value.run(); await Promise.resolve(); await value.stop(); await pending;
     expect(onStop).toHaveBeenCalledOnce();
+  });
+
+  it("does not infer plan progress from ordinary tool actions", async () => {
+    const events: string[] = [];
+    const runner = new MockRunner([turn(null, [call("1", "probe", { value: "actual" })]), turn("done")]);
+    const value = new AgentEngine("Analyze the project", "AGENT", {
+      runner, registry: new ToolRegistry([tool("probe", "SAFE", () => Promise.resolve({}))]),
+      approvals: new ApprovalManager(() => undefined), workspace,
+      onEvent: (event) => events.push(event.name),
+    });
+    expect(value.task.plan).toEqual([]); expect(value.task.steps).toEqual([]);
+    const result = await value.run();
+    expect(result.plan).toEqual([]);
+    expect(result.steps).toEqual([]);
+    expect(events.filter((name) => name === "agent.plan.updated")).toHaveLength(0);
+  });
+
+  it("updates lifecycle only through explicit plan tools", async () => {
+    const registry = new ToolRegistry();
+    const runner = new MockRunner([
+      turn(null, [call("p1", "plan.set", { steps: [{ id: "s1", title: "Inspect", status: "PENDING" }] })]),
+      turn(null, [call("p2", "plan.update_step", { stepId: "s1", status: "RUNNING" })]),
+      turn(null, [call("p3", "plan.update_step", { stepId: "s1", status: "DONE", verification: "Inspected" })]),
+      turn("done"),
+    ]);
+    const value = new AgentEngine("Analyze", "AUTONOMOUS", { runner, registry, approvals: new ApprovalManager(() => undefined), workspace });
+    const result = await value.run();
+    expect(result.status).toBe("COMPLETED");
+    expect(result.steps).toEqual([{ id: "s1", title: "Inspect", status: "DONE", verification: "Inspected" }]);
+  });
+
+  it("compacts repeatedly when more than one model request overflows", async () => {
+    let attempts = 0;
+    const runner: ModelTurnRunner & { seen: ChatMessage[][] } = {
+      seen: [], cancel: () => Promise.resolve(),
+      run(messages) {
+        this.seen.push(structuredClone(messages)); attempts += 1;
+        if (attempts <= 2) return Promise.reject(new ModelProviderError("CONTEXT_OVERFLOW", "too large"));
+        return Promise.resolve(turn("done"));
+      },
+    };
+    const value = new AgentEngine("Analyze", "AGENT", { runner, registry: new ToolRegistry([]), approvals: new ApprovalManager(() => undefined), workspace });
+    expect((await value.run()).status).toBe("COMPLETED");
+    expect(runner.seen).toHaveLength(3);
+    expect(runner.seen[2].filter((item) => typeof item.content === "string" && item.content.includes("Earlier conversation turns were compacted"))).toHaveLength(1);
   });
 });

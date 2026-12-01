@@ -112,37 +112,76 @@ struct Persisted {
     workspace_root: Option<String>,
     recent_projects: Vec<RecentProject>,
 }
+const WORKSPACE_SETTING_KEY: &str = "workspace.state";
+
 pub struct WorkspaceManager {
     root: Option<PathBuf>,
-    store: PathBuf,
+    store: Option<PathBuf>,
     recent: Vec<RecentProject>,
     info: Option<WorkspaceInfo>,
 }
 pub struct WorkspaceState(pub Mutex<WorkspaceManager>);
 
 impl WorkspaceManager {
+    #[allow(dead_code)]
     pub fn load(store: PathBuf) -> Self {
-        let p: Persisted = fs::read(&store)
-            .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default();
+        Self::load_with_db(None, Some(store))
+    }
+
+    pub fn load_with_db(db: Option<&crate::db::DbState>, legacy_store: Option<PathBuf>) -> Self {
+        let p: Persisted = if let Some(db) = db {
+            match db.get_setting(WORKSPACE_SETTING_KEY) {
+                Ok(Some(value)) => serde_json::from_value(value).unwrap_or_default(),
+                Ok(None) => {
+                    let migrated = legacy_store
+                        .as_deref()
+                        .and_then(|path| fs::read(path).ok())
+                        .and_then(|bytes| serde_json::from_slice::<Persisted>(&bytes).ok())
+                        .unwrap_or_default();
+                    if migrated.workspace_root.is_some() || !migrated.recent_projects.is_empty() {
+                        if let Ok(value) = serde_json::to_value(&migrated) {
+                            let _ = db.set_setting(WORKSPACE_SETTING_KEY, value);
+                        }
+                    }
+                    migrated
+                }
+                Err(_) => Persisted::default(),
+            }
+        } else {
+            legacy_store
+                .as_deref()
+                .and_then(|path| fs::read(path).ok())
+                .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+                .unwrap_or_default()
+        };
         let mut s = Self {
             root: None,
-            store,
+            store: if db.is_some() { None } else { legacy_store },
             recent: p.recent_projects,
             info: None,
         };
         if let Some(r) = p.workspace_root {
-            let _ = s.open(Path::new(&r));
+            let _ = s.open_with_db(Path::new(&r), db);
         }
         s
     }
+
     pub(crate) fn root(&self) -> Result<&Path, String> {
         self.root
             .as_deref()
             .ok_or_else(|| "No workspace is open".into())
     }
+
+    #[allow(dead_code)]
     fn open(&mut self, path: &Path) -> Result<WorkspaceInfo, String> {
+        self.open_with_db(path, None)
+    }
+
+    pub fn open_with_db(
+        &mut self,
+        path: &Path,
+        db: Option<&crate::db::DbState>,
+    ) -> Result<WorkspaceInfo, String> {
         let root = canonical_workspace(path).map_err(|e| e.to_string())?;
         let info = build_info(&root)?;
         self.root = Some(root.clone());
@@ -160,31 +199,45 @@ impl WorkspaceManager {
             },
         );
         self.recent.truncate(10);
-        self.persist()?;
+        self.persist_with_db(db)?;
         Ok(info)
     }
-    fn persist(&self) -> Result<(), String> {
-        if let Some(p) = self.store.parent() {
-            fs::create_dir_all(p).map_err(|e| e.to_string())?;
-        }
+
+    fn persist_with_db(&self, db: Option<&crate::db::DbState>) -> Result<(), String> {
         let p = Persisted {
             workspace_root: self.root.as_ref().map(|p| p.to_string_lossy().into_owned()),
             recent_projects: self.recent.clone(),
         };
-        fs::write(
-            &self.store,
-            serde_json::to_vec_pretty(&p).map_err(|e| e.to_string())?,
-        )
-        .map_err(|e| e.to_string())
+        if let Some(db) = db {
+            let value = serde_json::to_value(&p).map_err(|e| e.to_string())?;
+            return db
+                .set_setting(WORKSPACE_SETTING_KEY, value)
+                .map_err(|e| e.to_string());
+        }
+        if let Some(store) = &self.store {
+            if let Some(parent) = store.parent() {
+                fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+            fs::write(
+                store,
+                serde_json::to_vec_pretty(&p).map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        Ok(())
     }
 }
 pub fn initial_state(app: &AppHandle) -> WorkspaceState {
-    let p = app
+    let db = app.try_state::<crate::db::DbState>();
+    let legacy = app
         .path()
         .app_config_dir()
-        .unwrap_or_else(|_| PathBuf::from("."))
-        .join("workspace.json");
-    WorkspaceState(Mutex::new(WorkspaceManager::load(p)))
+        .ok()
+        .map(|dir| dir.join("workspace.json"));
+    WorkspaceState(Mutex::new(WorkspaceManager::load_with_db(
+        db.as_deref(),
+        legacy,
+    )))
 }
 #[tauri::command]
 pub fn workspace_status(
@@ -197,18 +250,22 @@ pub fn workspace_status(
 pub fn open_workspace(
     path: String,
     state: State<'_, WorkspaceState>,
+    db: State<'_, crate::db::DbState>,
 ) -> Result<WorkspaceInfo, String> {
     state
         .0
         .lock()
         .map_err(|_| "Workspace lock failed")?
-        .open(Path::new(&path))
+        .open_with_db(Path::new(&path), Some(&*db))
 }
 #[tauri::command]
-pub fn refresh_workspace(state: State<'_, WorkspaceState>) -> Result<WorkspaceInfo, String> {
+pub fn refresh_workspace(
+    state: State<'_, WorkspaceState>,
+    db: State<'_, crate::db::DbState>,
+) -> Result<WorkspaceInfo, String> {
     let mut s = state.0.lock().map_err(|_| "Workspace lock failed")?;
     let r = s.root()?.to_path_buf();
-    s.open(&r)
+    s.open_with_db(&r, Some(&*db))
 }
 #[tauri::command]
 pub fn list_directory(
@@ -663,5 +720,68 @@ mod tests {
         delete_path(&root, Path::new("renamed.txt")).unwrap();
         assert!(!root.join("renamed.txt").exists());
         assert!(atomic_write(&root, Path::new("../escape"), "no").is_err());
+    }
+
+    #[test]
+    fn persists_workspace_state_to_sqlite_across_reopen_without_writing_json() {
+        let project = tempfile::tempdir().unwrap();
+        let config = tempfile::tempdir().unwrap();
+        fs::write(project.path().join("README.md"), "hello").unwrap();
+        let legacy_json = config.path().join("workspace.json");
+        let db_path = config.path().join("gravityforge.sqlite");
+
+        {
+            let db = crate::db::DbState::open_at(&db_path).unwrap();
+            let mut manager = WorkspaceManager::load_with_db(Some(&db), Some(legacy_json.clone()));
+            manager.open_with_db(project.path(), Some(&db)).unwrap();
+            assert!(!legacy_json.exists());
+        }
+
+        let reopened = crate::db::DbState::open_at(&db_path).unwrap();
+        let restored = WorkspaceManager::load_with_db(Some(&reopened), Some(legacy_json.clone()));
+        assert_eq!(
+            restored.root().unwrap(),
+            project.path().canonicalize().unwrap()
+        );
+        assert_eq!(restored.recent.len(), 1);
+        assert!(!legacy_json.exists());
+    }
+
+    #[test]
+    fn migrates_legacy_workspace_json_once_into_sqlite() {
+        let project = tempfile::tempdir().unwrap();
+        let config = tempfile::tempdir().unwrap();
+        let canonical = project.path().canonicalize().unwrap();
+        let legacy_json = config.path().join("workspace.json");
+        let db_path = config.path().join("gravityforge.sqlite");
+
+        let legacy_payload = serde_json::json!({
+            "workspaceRoot": canonical.to_string_lossy(),
+            "recentProjects": [{
+                "displayName": "legacy",
+                "path": canonical.to_string_lossy(),
+                "lastOpened": 42
+            }]
+        });
+        fs::write(
+            &legacy_json,
+            serde_json::to_vec_pretty(&legacy_payload).unwrap(),
+        )
+        .unwrap();
+
+        {
+            let db = crate::db::DbState::open_at(&db_path).unwrap();
+            let restored = WorkspaceManager::load_with_db(Some(&db), Some(legacy_json.clone()));
+            assert_eq!(restored.root().unwrap(), canonical);
+            assert_eq!(restored.recent.len(), 1);
+            assert!(db.get_setting(WORKSPACE_SETTING_KEY).unwrap().is_some());
+        }
+
+        // Remove legacy workspace.json and verify subsequent load still restores from SQLite
+        fs::remove_file(&legacy_json).unwrap();
+        let reopened = crate::db::DbState::open_at(&db_path).unwrap();
+        let from_sqlite = WorkspaceManager::load_with_db(Some(&reopened), Some(legacy_json));
+        assert_eq!(from_sqlite.root().unwrap(), canonical);
+        assert_eq!(from_sqlite.recent.len(), 1);
     }
 }

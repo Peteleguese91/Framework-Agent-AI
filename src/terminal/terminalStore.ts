@@ -1,5 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
+import { sqliteClient } from "../storage";
 import { terminalApi } from "./terminalApi";
 import type { TerminalInfo } from "./types";
 
@@ -83,7 +84,8 @@ export const useTerminalStore = create<TerminalState>((set, get) => ({
   create: async (workspaceRoot) => {
     try {
       await get().initialize();
-      const shell = localStorage.getItem("gravityforge.terminal.shell") || undefined;
+      const savedShell = await sqliteClient.getSetting<string>("gravityforge.terminal.shell");
+      const shell = typeof savedShell === "string" && savedShell.trim().length > 0 ? savedShell : undefined;
       const terminal = await terminalApi.create(workspaceRoot, shell);
       set((state) => ({
         terminals: [...state.terminals, terminal],

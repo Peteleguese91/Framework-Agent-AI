@@ -1,0 +1,21 @@
+{
+  "name": "gravityforge-e2e",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Standalone zero-dependency opaque-box E2E test suite for GravityForge",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "dependencies": {},
+  "scripts": {
+    "test": "node --no-warnings ./runner.mjs --all",
+    "test:tier1": "node --no-warnings ./runner.mjs --tier 1",
+    "test:tier2": "node --no-warnings ./runner.mjs --tier 2",
+    "test:tier3": "node --no-warnings ./runner.mjs --tier 3",
+    "test:tier4": "node --no-warnings ./runner.mjs --tier 4",
+    "verify": "node --no-warnings ./runner.mjs --verify-suite",
+    "list": "node --no-warnings ./runner.mjs --list",
+    "selfcheck": "node --no-warnings ./fixtures/fixtures.selfcheck.mjs"
+  }
+}

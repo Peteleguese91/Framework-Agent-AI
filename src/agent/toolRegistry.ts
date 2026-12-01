@@ -6,8 +6,10 @@ import { runAgentFilesystemTool, type FilesystemAction, type FilesystemResult } 
 import { analyzeCommandRisk } from "./commandRisk";
 import type { AgentMode, AgentRisk } from "./types";
 import { computerApi, type ComputerRequest } from "../computer/computerApi";
+import type { SubagentManager } from "./subagentManager";
+import { invoke } from "@tauri-apps/api/core";
 
-export interface ToolExecutionContext { mode: Exclude<AgentMode, "ASK">; approved: boolean }
+export interface ToolExecutionContext { mode: Exclude<AgentMode, "ASK">; approved: boolean; spawnSubagent?: (goal:string, paths:string[])=>Promise<unknown> }
 export interface AgentTool {
   name: string; description: string; schema: z.ZodType; parameters: Record<string, unknown>;
   risk: (argumentsValue: unknown) => AgentRisk; definitionRisk: ToolDefinition["riskLevel"]; allowedActors: readonly ["AGENT"];
@@ -49,6 +51,65 @@ const tools: AgentTool[] = [
   fsTool("fs.search", "Search workspace filenames, paths, or text content.", z.object({ operation: z.literal("search").default("search"), query: z.string().min(1).max(256), mode: z.enum(["filename", "path", "content"]), limit }), object({ query: string, mode: { type: "string", enum: ["filename", "path", "content"] }, limit: integer }, ["query", "mode"]), "SAFE", 60_000),
   fsTool("fs.glob", "Find workspace paths using ignore-aware glob matching.", z.object({ operation: z.literal("glob").default("glob"), pattern: z.string().min(1).max(256), limit }), object({ pattern: string, limit: integer }, ["pattern"]), "SAFE", 60_000),
 ];
+
+const planStatus = z.enum(["PENDING", "RUNNING", "DONE", "FAILED", "BLOCKED", "SKIPPED"]);
+const planStep = z.object({
+  id: z.string().min(1).max(128),
+  title: z.string().min(1).max(500),
+  status: planStatus.default("PENDING"),
+  verification: z.string().min(1).max(2_000).optional(),
+});
+const planStepParameters = object({
+  id: string,
+  title: string,
+  status: { type: "string", enum: planStatus.options },
+  verification: string,
+}, ["id", "title", "status"]);
+const planSetSchema = z.object({ steps: z.array(planStep).min(1).max(100) }).superRefine((value, context) => {
+  const seen = new Set<string>();
+  value.steps.forEach((step, index) => {
+    if (seen.has(step.id)) context.addIssue({ code: "custom", path: ["steps", index, "id"], message: `Duplicate step id: ${step.id}` });
+    seen.add(step.id);
+  });
+});
+const planUpdateSchema = z.object({
+  stepId: z.string().min(1).max(128), status: planStatus,
+  title: z.string().min(1).max(500).optional(), verification: z.string().min(1).max(2_000).optional(),
+});
+tools.push(
+  {
+    name: "plan.set", description: "Create or revise the task plan. Preserve stable step IDs when revising an existing plan.",
+    schema: planSetSchema,
+    parameters: object({ steps: { type: "array", minItems: 1, maxItems: 100, items: planStepParameters } }, ["steps"]),
+    risk: () => "SAFE", definitionRisk: "READ", allowedActors: ["AGENT"], timeoutMs: 1_000,
+    handler: (value) => Promise.resolve(planSetSchema.parse(value)),
+  },
+  {
+    name: "plan.update_step", description: "Explicitly update one existing plan step after its lifecycle state changes.",
+    schema: planUpdateSchema,
+    parameters: object({ stepId: string, status: { type: "string", enum: planStatus.options }, title: string, verification: string }, ["stepId", "status"]),
+    risk: () => "SAFE", definitionRisk: "READ", allowedActors: ["AGENT"], timeoutMs: 1_000,
+    handler: (value) => Promise.resolve(planUpdateSchema.parse(value)),
+  },
+);
+
+const roadmapTool=(name:string,risk:AgentRisk,handler:AgentTool["handler"]):AgentTool=>({name,description:`GravityForge ${name} capability.`,schema:z.record(z.string(),z.unknown()),parameters:{type:"object",additionalProperties:true},risk:()=>risk,definitionRisk:risk==="SAFE"?"READ":"WRITE",allowedActors:["AGENT"],timeoutMs:60_000,handler});
+tools.push(
+  roadmapTool("git.status","SAFE",()=>invoke("git_status")),
+  roadmapTool("git.diff","SAFE",(value)=>invoke("git_diff",value as Record<string,unknown>)),
+  roadmapTool("git.stage","MODERATE",(value)=>invoke("git_stage",value as Record<string,unknown>)),
+  roadmapTool("git.unstage","MODERATE",(value)=>invoke("git_unstage",value as Record<string,unknown>)),
+  roadmapTool("git.commit","MODERATE",(value)=>invoke("git_commit",value as Record<string,unknown>)),
+  roadmapTool("browser.navigate","MODERATE",(value)=>invoke("browser_navigate",value as Record<string,unknown>)),
+  roadmapTool("browser.dom_text","SAFE",()=>invoke("browser_dom_text")),
+  roadmapTool("browser.screenshot","SAFE",()=>invoke("browser_screenshot")),
+  roadmapTool("vision.ocr","SAFE",(value)=>invoke("vision_ocr",value as Record<string,unknown>)),
+  roadmapTool("vision.analyze","SAFE",(value)=>invoke("vision_analyze",value as Record<string,unknown>)),
+  roadmapTool("memory.search","SAFE",(value)=>invoke("memory_search",value as Record<string,unknown>)),
+  roadmapTool("memory.store","MODERATE",(value)=>invoke("memory_store",value as Record<string,unknown>)),
+  roadmapTool("memory.delete","MODERATE",(value)=>invoke("memory_delete",value as Record<string,unknown>)),
+  roadmapTool("subagent.list","SAFE",()=>invoke("subagent_list")),
+);
 
 const terminalSchema = z.object({
   command: z.string().min(1), args: z.array(z.string()).default([]), cwd: z.string().optional(),
@@ -92,7 +153,11 @@ tools.push(
   computerTool("computer.get_active_window", "Read the active window when the desktop exposes this safely.", z.object({ operation: op("get_active_window") }), noArgs(), "SAFE"),
   computerTool("computer.list_windows", "List windows using stable desktop-provided identifiers when available.", z.object({ operation: op("list_windows") }), noArgs(), "SAFE"),
   computerTool("computer.screenshot", "Request a user-consented portal screenshot for desktop verification. No OCR is performed.", z.object({ operation: op("screenshot") }), noArgs(), "SAFE", 120_000),
-  computerTool("computer.open_app", "Launch a validated executable directly, without a shell.", z.object({ operation: op("open_app"), application: z.string().regex(/^[A-Za-z0-9._+-]{1,128}$/u), arguments: z.array(z.string().max(1024)).max(32).default([]) }), object({ application: string, arguments: { type: "array", items: string, maxItems: 32 } }, ["application"]), "MODERATE"),
+  computerTool("computer.open_app", "Launch a validated executable directly, without a shell.", z.object({ operation: op("open_app"), application: z.string().regex(/^[A-Za-z0-9._+-]{1,128}$/u), arguments: z.array(z.string().max(1024)).max(32).default([]) }), object({ application: string, arguments: { type: "array", items: string, maxItems: 32 } }, ["application"]), (value) => {
+    const parsed = value as { application: string; arguments: string[] };
+    const risk = analyzeCommandRisk(parsed.application, parsed.arguments).risk;
+    return risk === "SAFE" ? "MODERATE" : risk;
+  }),
   computerTool("computer.focus_window", "Focus a window by a stable identifier obtained from list_windows.", z.object({ operation: op("focus_window"), window_id: z.string().min(1).max(128) }), object({ window_id: string }, ["window_id"]), "MODERATE"),
   computerTool("computer.move_mouse", "Move the pointer to an authorized display coordinate.", z.object({ operation: op("move_mouse"), x: coordinate, y: coordinate }), object({ x: integer, y: integer }, ["x", "y"]), "MODERATE"),
   computerTool("computer.click", "Click a pointer button, optionally after moving to a coordinate.", z.object({ operation: op("click"), button: mouseButton.default("left"), x: coordinate.optional(), y: coordinate.optional() }).refine((v) => (v.x === undefined) === (v.y === undefined), "x and y must be supplied together"), object({ button: { type: "string", enum: ["left", "right", "middle"] }, x: integer, y: integer }), "MODERATE"),
@@ -108,6 +173,9 @@ export class ToolRegistry {
   private readonly tools = new Map<string, AgentTool>();
   constructor(initial: AgentTool[] = tools) { for (const tool of initial) this.register(tool); }
   register(tool: AgentTool): void { if (this.tools.has(tool.name)) throw new Error(`Tool already registered: ${tool.name}`); this.tools.set(tool.name, tool); }
+  registerMany(entries: AgentTool[]): void { for (const tool of entries) this.register(tool); }
+  unregister(name: string): void { this.tools.delete(name); }
+  unregisterByPrefix(prefix: string): void { for (const name of this.tools.keys()) if (name.startsWith(prefix)) this.tools.delete(name); }
   get(name: string): AgentTool | undefined { return this.tools.get(name); }
   list(): AgentTool[] { return [...this.tools.values()]; }
   definitions(): ToolDefinition[] { return this.list().map((tool) => ({ name: tool.name, description: tool.description, parameters: tool.parameters, riskLevel: tool.definitionRisk })); }
@@ -117,6 +185,15 @@ export class ToolRegistry {
     const argumentsValue = tool.schema.parse(value);
     return { tool, argumentsValue, risk: tool.risk(argumentsValue) };
   }
+}
+
+export function createSubagentTools(manager:SubagentManager,parentId:string):AgentTool[]{
+ const spawnSchema=z.object({goal:z.string().min(1).max(4000),paths:z.array(z.string().min(1).max(1024)).max(32).default([])});
+ const idSchema=z.object({agentId:z.string().min(1).max(128)});
+ return [{name:"subagent.spawn",description:"Start an isolated child agent concurrently. Declare every path it may modify.",schema:spawnSchema,parameters:object({goal:string,paths:{type:"array",items:string,maxItems:32}},["goal"]),risk:()=>"SAFE",definitionRisk:"READ",allowedActors:["AGENT"],timeoutMs:5_000,handler:(value)=>manager.spawn({...spawnSchema.parse(value),parentId})},
+ {name:"subagent.status",description:"Read child agent status and result.",schema:idSchema,parameters:object({agentId:string},["agentId"]),risk:()=>"SAFE",definitionRisk:"READ",allowedActors:["AGENT"],timeoutMs:1_000,handler:(value)=>Promise.resolve(manager.snapshot(idSchema.parse(value).agentId)??(()=>{throw new Error("Unknown sub-agent")})())},
+ {name:"subagent.list",description:"List direct child agents.",schema:z.object({}),parameters:object({},[]),risk:()=>"SAFE",definitionRisk:"READ",allowedActors:["AGENT"],timeoutMs:1_000,handler:()=>Promise.resolve(manager.list(parentId))},
+ {name:"subagent.cancel",description:"Cancel a child agent and its descendants.",schema:idSchema,parameters:object({agentId:string},["agentId"]),risk:()=>"MODERATE",definitionRisk:"WRITE",allowedActors:["AGENT"],timeoutMs:10_000,handler:async(value)=>{await manager.cancel(idSchema.parse(value).agentId);return{cancelled:true};}}];
 }
 
 export function mutationPath(name: string, value: unknown): string[] {

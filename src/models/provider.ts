@@ -11,6 +11,7 @@ export interface ModelProvider {
   supportsVision(settings: ProviderSettings): boolean;
   supportsStreaming(settings: ProviderSettings): boolean;
   capabilities(settings: ProviderSettings): ModelCapabilities;
+  detectCapabilities(settings: ProviderSettings): Promise<ModelCapabilities>;
 }
 export class OpenAICompatibleProvider implements ModelProvider {
   readonly id: ProviderSettings["provider"] = "openai-compatible";
@@ -22,6 +23,19 @@ export class OpenAICompatibleProvider implements ModelProvider {
   supportsVision(settings: ProviderSettings) { return settings.capabilities.supportsVision; }
   supportsStreaming(settings: ProviderSettings) { return settings.capabilities.supportsStreaming; }
   capabilities(settings: ProviderSettings) { return settings.capabilities; }
+  async detectCapabilities(settings: ProviderSettings): Promise<ModelCapabilities> {
+    await this.healthCheck(settings);
+    let supportsTools = false;
+    try {
+      const response = await this.chat(settings, {
+        messages: [{ role: "user", content: "Call square_number with value 2. Do not answer directly.", toolCalls: [] }],
+        tools: [{ name: "square_number", description: "Square a number", parameters: { type: "object", properties: { value: { type: "number" } }, required: ["value"], additionalProperties: false }, riskLevel: "READ" }],
+        toolChoice: "auto",
+      });
+      supportsTools = response.message.toolCalls.some((call) => call.function.name === "square_number");
+    } catch { supportsTools = false; }
+    return { ...settings.capabilities, supportsTools };
+  }
 }
 export class LMStudioProvider extends OpenAICompatibleProvider { override readonly id = "lm-studio" as const; }
 export class GravityForgeLocalProvider extends OpenAICompatibleProvider { override readonly id = "gravityforge-local" as const; }

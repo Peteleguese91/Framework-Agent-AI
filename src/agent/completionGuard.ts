@@ -14,9 +14,10 @@ export class CompletionGuard {
   evaluate(task: AgentTask): CompletionDecision {
     const reasons: string[] = [];
     if (task.modifiedFiles.length > 0 && task.verificationStatus !== "PASSED") reasons.push("Modified files require successful verification");
+    if (task.steps.some((step) => step.status === "PENDING" || step.status === "RUNNING")) reasons.push("A plan step is still unfinished");
     if (task.steps.some((step) => step.status === "FAILED" || step.status === "BLOCKED")) reasons.push("A required plan step remains unresolved");
     const lastObservation = task.observations.at(-1);
-    if (lastObservation?.status === "error") reasons.push("The most recent tool failure is unresolved");
+    if (lastObservation?.status === "error" && !String(lastObservation.error ?? lastObservation.summary).includes("User rejected")) reasons.push("The most recent tool failure is unresolved");
     const desktopActions = new Set(["computer.open_app", "computer.focus_window", "computer.move_mouse", "computer.click", "computer.double_click", "computer.scroll", "computer.type_text", "computer.key_press", "computer.hotkey", "computer.close_window"]);
     const desktopPerception = new Set(["computer.get_displays", "computer.get_active_window", "computer.list_windows", "computer.screenshot"]);
     let lastAction = -1; let lastPerception = -1;

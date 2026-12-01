@@ -1,8 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS, ModelProviderError, normalizeModelError, providerSettingsSchema, toolCallSchema } from "./types";
+import { chatMessageSchema, DEFAULT_SETTINGS, ModelProviderError, normalizeModelError, providerSettingsSchema, toolCallSchema } from "./types";
 import { loadProviderSettings } from "./modelStore";
 
 describe("model configuration", () => {
+  it("accepts multimodal content and rejects local file image URLs", () => {
+    const parsed = chatMessageSchema.parse({ role: "user", content: [
+      { type: "text", text: "Inspect this" },
+      { type: "image_url", image_url: { url: "data:image/png;base64,AAAA", detail: "high" } },
+    ], toolCalls: [] });
+    expect(parsed.content).toHaveLength(2);
+    expect(() => chatMessageSchema.parse({ role: "user", content: [
+      { type: "image_url", image_url: { url: "file:///tmp/private.png" } },
+    ], toolCalls: [] })).toThrow();
+  });
   it("accepts the Qwen-oriented defaults", () => {
     expect(providerSettingsSchema.parse(DEFAULT_SETTINGS)).toMatchObject({
       provider: "gravityforge-local", baseUrl: "http://127.0.0.1/v1", temperature: 0.7,

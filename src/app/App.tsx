@@ -1,6 +1,6 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { AgentPanel } from "../agent/AgentPanel";
-import { EditorSurface } from "../editor/EditorSurface";
+import { useAgentStore } from "../agent/agentStore";
 import { ProjectExplorer } from "../project/ProjectExplorer";
 import { BottomPanel } from "../terminal/BottomPanel";
 import { useTerminalStore } from "../terminal/terminalStore";
@@ -12,15 +12,28 @@ import { useModelStore } from "../models/modelStore";
 import { useComputerStore } from "../computer/computerStore";
 import { useVoiceStore } from "../voice/voiceStore";
 import { matchesVoiceShortcut } from "../voice/shortcut";
+import { JarvisCore } from "../ui/components/JarvisCore";
+import { isDesktopRuntime } from "../platform/runtime";
+
+const EditorSurface = lazy(async () => {
+  await import("../editor/monaco");
+  const module = await import("../editor/EditorSurface");
+  return { default: module.EditorSurface };
+});
 
 export function App() {
   const bottomPanelOpen = useUiStore((state) => state.bottomPanelOpen);
   const initialize = useWorkspaceStore((state) => state.initialize);
   useEffect(() => { void initialize(); }, [initialize]);
-  useEffect(() => { void useTerminalStore.getState().initialize(); }, []);
-  useEffect(() => { void useModelStore.getState().initialize(); }, []);
-  useEffect(() => { void useComputerStore.getState().initialize(); }, []);
-  useEffect(() => { void useVoiceStore.getState().initialize(); return () => { void useVoiceStore.getState().disable(); }; }, []);
+  useEffect(() => {
+    if (!isDesktopRuntime()) return;
+    void useTerminalStore.getState().initialize();
+    void useModelStore.getState().initialize();
+    void useAgentStore.getState().initialize();
+    void useComputerStore.getState().initialize();
+    void useVoiceStore.getState().initialize();
+    return () => { void useVoiceStore.getState().disable(); };
+  }, []);
   useEffect(() => {
     let held = false;
     const editable = (target: EventTarget | null) => target instanceof HTMLElement && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
@@ -53,7 +66,9 @@ export function App() {
       <section className="workspace" aria-label="Development workspace">
         <ProjectExplorer />
         <section className={"workbench" + (bottomPanelOpen ? "" : " bottom-closed")}>
-          <EditorSurface />
+          <Suspense fallback={<div className="editor-surface" aria-label="Loading editor"><div className="editor-tabs"><span className="editor-tab active">Welcome</span></div><JarvisCore /></div>}>
+            <EditorSurface />
+          </Suspense>
           {bottomPanelOpen ? <BottomPanel /> : null}
         </section>
         <AgentPanel />

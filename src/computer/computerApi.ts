@@ -9,6 +9,16 @@ export const computerApi = {
   enable: () => invoke<ComputerStatus>("computer_enable"),
   disable: () => invoke<void>("computer_disable"),
   stop: () => invoke<void>("computer_stop"),
-  execute: (request: ComputerRequest, approved: boolean) => invoke<unknown>("computer_execute", { request, actor: "AGENT", approved }),
+  execute: (
+    request: ComputerRequest,
+    approved: boolean,
+    approvalMode?: "AGENT" | "AUTONOMOUS",
+  ) =>
+    invoke<unknown>(
+      "computer_execute",
+      approvalMode !== undefined
+        ? { request, actor: "AGENT", approved, approvalMode }
+        : { request, actor: "AGENT", approved },
+    ),
   auditLog: () => invoke<ComputerAuditEntry[]>("computer_audit_log"),
 };

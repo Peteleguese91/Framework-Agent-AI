@@ -6,7 +6,7 @@ export type AgentStepStatus = "PENDING" | "RUNNING" | "DONE" | "FAILED" | "BLOCK
 export type AgentRisk = "SAFE" | "MODERATE" | "DANGEROUS";
 export type VerificationStatus = "NOT_REQUIRED" | "PENDING" | "ATTEMPTED" | "PASSED" | "FAILED";
 
-export interface AgentStep { id: string; title: string; status: AgentStepStatus }
+export interface AgentStep { id: string; title: string; status: AgentStepStatus; verification?: string | null }
 export interface AgentCommandRecord { command: string; cwd?: string; exitCode?: number; durationMs: number; success: boolean }
 export interface ToolObservation {
   tool: string; status: "success" | "error"; summary: string; data?: unknown;

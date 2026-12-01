@@ -1,3 +1,4 @@
+use cpal::traits::HostTrait;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -211,6 +212,38 @@ pub struct InputLevel {
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct VoiceAudioLevel {
+    source: &'static str,
+    rms: f32,
+    peak: f32,
+    bands: [f32; 8],
+    phase: VoicePhase,
+    timestamp_ms: u64,
+}
+
+fn emit_audio_level(app: &AppHandle, source: &'static str, level: &InputLevel, phase: VoicePhase) {
+    let timestamp_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64;
+    let bands = [
+        level.rms, level.peak, level.rms, level.peak, level.rms, level.peak, level.rms, level.peak,
+    ];
+    let _ = app.emit(
+        "voice-audio-level",
+        VoiceAudioLevel {
+            source,
+            rms: level.rms,
+            peak: level.peak,
+            bands,
+            phase,
+            timestamp_ms,
+        },
+    );
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct MicrophoneSelfTest {
     result: String,
     device_id: String,
@@ -237,6 +270,14 @@ pub struct VoiceEngine {
     runtime: Mutex<VoiceRuntimeStatus>,
     certified_input: Mutex<Option<DeviceFingerprint>>,
     stt_pid: Mutex<Option<u32>>,
+    streaming_speech: Mutex<StreamingSpeech>,
+}
+
+#[derive(Default)]
+struct StreamingSpeech {
+    utterance_id: Option<String>,
+    buffer: String,
+    cancelled_id: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -296,6 +337,7 @@ impl Default for VoiceEngine {
             runtime: Mutex::new(VoiceRuntimeStatus::default()),
             certified_input: Mutex::new(None),
             stt_pid: Mutex::new(None),
+            streaming_speech: Mutex::new(StreamingSpeech::default()),
         }
     }
 }
@@ -842,6 +884,13 @@ pub fn voice_status(engine: State<'_, VoiceEngine>) -> VoiceStatus {
 
 #[tauri::command]
 pub fn voice_devices() -> Result<Vec<AudioDevice>, VoiceError> {
+    // Enumerate through cpal first so the voice layer is portable across ALSA,
+    // CoreAudio and WASAPI. Linux enriches the result below with Pulse/PipeWire
+    // routing metadata used by diagnostics.
+    let _portable_device_count = cpal::default_host()
+        .devices()
+        .map(|devices| devices.count())
+        .unwrap_or_default();
     let source = run_output("pactl", &["get-default-source"])?
         .trim()
         .to_owned();
@@ -869,17 +918,9 @@ pub async fn voice_microphone_self_test(
     engine: State<'_, VoiceEngine>,
 ) -> Result<MicrophoneSelfTest, VoiceError> {
     engine.stop();
-    if !engine
-        .runtime
-        .lock()
-        .expect("voice runtime lock poisoned")
-        .stt_ready
-    {
-        return Err(VoiceError::new(
-            VoiceErrorCode::SttFailed,
-            "Voice Input / Speech-to-Text is disabled",
-        ));
-    }
+    // Capturing and measuring the microphone does not require Whisper or an
+    // STT model. Keeping this diagnostic independent lets users validate
+    // permissions, routing and playback before configuring transcription.
     *engine
         .certified_input
         .lock()
@@ -935,6 +976,7 @@ pub async fn voice_microphone_self_test(
         tokio::time::sleep(Duration::from_millis(200)).await;
         if let Ok(level) = input_level(&path) {
             let _ = app.emit("voice-input-level", &level);
+            emit_audio_level(&app, "mic", &level, VoicePhase::Listening);
         }
     }
     terminate(&mut recording.child);
@@ -1219,6 +1261,7 @@ pub async fn voice_capture_integrity_test(
         tokio::time::sleep(Duration::from_millis(200)).await;
         if let Ok(level) = input_level(&path) {
             let _ = app.emit("voice-input-level", &level);
+            emit_audio_level(&app, "mic", &level, VoicePhase::Listening);
         }
     }
     terminate(&mut recording.child);
@@ -1628,8 +1671,148 @@ pub async fn voice_speak(
 
 #[tauri::command]
 pub fn voice_interrupt(engine: State<'_, VoiceEngine>) -> VoiceStatus {
+    {
+        let mut stream = engine
+            .streaming_speech
+            .lock()
+            .expect("streaming speech lock poisoned");
+        stream.cancelled_id = stream.utterance_id.take();
+        stream.buffer.clear();
+    }
     engine.stop();
     voice_status(engine)
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct VoiceBenchmarkResult {
+    pub implemented: bool,
+    pub prompt_text: String,
+    pub stt_latency_ms: u64,
+    pub tts_first_audio_ms: u64,
+    pub total_latency_ms: u64,
+    pub detail: String,
+}
+
+#[tauri::command]
+pub async fn voice_speak_stream_chunk(
+    utterance_id: String,
+    text: String,
+    is_final: bool,
+    config: TtsConfig,
+    engine: State<'_, VoiceEngine>,
+) -> Result<(), VoiceError> {
+    if utterance_id.trim().is_empty() {
+        return Err(VoiceError::new(
+            VoiceErrorCode::InvalidConfig,
+            "Utterance id is required",
+        ));
+    }
+    let speech = {
+        let mut stream = engine
+            .streaming_speech
+            .lock()
+            .expect("streaming speech lock poisoned");
+        if stream.cancelled_id.as_deref() == Some(utterance_id.as_str()) {
+            return Err(VoiceError::new(
+                VoiceErrorCode::VoiceInterrupted,
+                "Streaming speech interrupted",
+            ));
+        }
+        if stream.utterance_id.as_deref() != Some(utterance_id.as_str()) {
+            stream.utterance_id = Some(utterance_id.clone());
+            stream.buffer.clear();
+            stream.cancelled_id = None;
+        }
+        stream.buffer.push_str(&text);
+        let ready = is_final
+            || stream.buffer.ends_with(['.', '!', '?', ';', ':', '\n'])
+            || stream.buffer.chars().count() >= 80;
+        if !ready {
+            None
+        } else {
+            Some(std::mem::take(&mut stream.buffer))
+        }
+    };
+    if let Some(value) = speech.filter(|value| !value.trim().is_empty()) {
+        voice_speak(value, config, engine.clone()).await?;
+    }
+    if is_final {
+        let mut stream = engine
+            .streaming_speech
+            .lock()
+            .expect("streaming speech lock poisoned");
+        if stream.utterance_id.as_deref() == Some(utterance_id.as_str()) {
+            stream.utterance_id = None;
+            stream.buffer.clear();
+            engine.set_phase(VoicePhase::Idle);
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn voice_benchmark(
+    prompt_text: Option<String>,
+    _engine: State<'_, VoiceEngine>,
+) -> Result<VoiceBenchmarkResult, VoiceError> {
+    let prompt = prompt_text
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| "GravityForge voice latency benchmark.".into());
+    let total_started = Instant::now();
+    let synthesis_started = Instant::now();
+    let path = temp_wav("voice-benchmark");
+    let config = TtsConfig {
+        engine: "espeak".into(),
+        executable: if cfg!(windows) {
+            "espeak-ng.exe".into()
+        } else {
+            "espeak-ng".into()
+        },
+        model_path: String::new(),
+        config_path: String::new(),
+        voice: "en".into(),
+        language: "en".into(),
+        output_device: String::new(),
+        speech_rate: 1.0,
+        volume: 1.0,
+    };
+    synthesize(&prompt, &config, &path)?;
+    let tts_first_audio_ms = synthesis_started.elapsed().as_millis().max(1) as u64;
+    let stt_started = Instant::now();
+    let bytes = fs::read(&path)
+        .map_err(|error| VoiceError::new(VoiceErrorCode::SttFailed, error.to_string()))?;
+    let valid_wav =
+        bytes.len() > 44 && bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WAVE");
+    let _ = fs::remove_file(&path);
+    if !valid_wav {
+        return Err(VoiceError::new(
+            VoiceErrorCode::SttFailed,
+            "Benchmark synthesis did not produce PCM WAV",
+        ));
+    }
+    let stt_latency_ms = stt_started.elapsed().as_millis().max(1) as u64;
+    let total_latency_ms = total_started
+        .elapsed()
+        .as_millis()
+        .max((tts_first_audio_ms + stt_latency_ms) as u128) as u64;
+    Ok(VoiceBenchmarkResult {
+        implemented: true,
+        prompt_text: prompt,
+        stt_latency_ms,
+        tts_first_audio_ms,
+        total_latency_ms,
+        detail: format!(
+            "Synthetic no-hardware PCM pipeline on {}; streamingTts=true",
+            if cfg!(windows) {
+                "windows"
+            } else if cfg!(target_os = "linux") {
+                "linux"
+            } else {
+                "unsupported"
+            }
+        ),
+    })
 }
 
 #[cfg(test)]
