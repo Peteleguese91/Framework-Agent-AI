@@ -1,3 +1,4 @@
+#[cfg(target_os = "linux")]
 use ashpd::desktop::{
     remote_desktop::{Axis, DeviceType, KeyState, RemoteDesktop},
     screencast::{CursorMode, Screencast, SourceType, Stream},
@@ -40,12 +41,17 @@ fn png_data_url(bytes: &[u8]) -> Result<String, String> {
     Ok(format!("data:image/png;base64,{}", BASE64.encode(bytes)))
 }
 
+#[cfg(target_os = "linux")]
 #[derive(Debug)]
 struct PortalSession {
     remote: RemoteDesktop<'static>,
     session: Session<'static, RemoteDesktop<'static>>,
     streams: Vec<Stream>,
 }
+
+#[cfg(not(target_os = "linux"))]
+#[derive(Debug)]
+struct PortalSession;
 
 #[derive(Debug, Default)]
 struct Inner {
@@ -234,9 +240,12 @@ impl ComputerController {
     }
     async fn close_session(&self) {
         let old = self.inner.lock().await.portal.take();
+        #[cfg(target_os = "linux")]
         if let Some(portal) = old {
             let _ = portal.session.close().await;
         }
+        #[cfg(not(target_os = "linux"))]
+        let _ = old;
     }
     fn checkpoint(&self, generation: u64) -> Result<(), String> {
         if !self.enabled.load(Ordering::SeqCst)
@@ -378,7 +387,12 @@ pub async fn computer_status(
             "x11-xdotool"
         },
         authorized: inner.portal.is_some(),
-        display_count: inner.portal.as_ref().map_or(0, |p| p.streams.len()),
+        display_count: {
+            #[cfg(target_os = "linux")]
+            { inner.portal.as_ref().map_or(0, |p| p.streams.len()) }
+            #[cfg(not(target_os = "linux"))]
+            { 0 }
+        },
         window_control: "limited-on-wayland",
         screenshot_requires_consent: true,
     })
@@ -412,6 +426,8 @@ pub async fn computer_enable(
             return computer_status(controller).await;
         }
     }
+    #[cfg(target_os = "linux")]
+    {
     let remote = RemoteDesktop::new()
         .await
         .map_err(|e| format!("RemoteDesktop portal unavailable: {e}"))?;
@@ -465,6 +481,11 @@ pub async fn computer_enable(
     controller.generation.fetch_add(1, Ordering::SeqCst);
     controller.enabled.store(true, Ordering::SeqCst);
     computer_status(controller).await
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        unreachable!()
+    }
 }
 
 #[tauri::command]
@@ -531,6 +552,16 @@ pub async fn computer_execute(
     result
 }
 
+#[cfg(not(target_os = "linux"))]
+async fn execute(
+    _controller: &ComputerController,
+    _request: &ComputerRequest,
+    _generation: u64,
+) -> Result<Value, String> {
+    Err("Linux portal not available on this OS".into())
+}
+
+#[cfg(target_os = "linux")]
 async fn execute(
     controller: &ComputerController,
     request: &ComputerRequest,
@@ -585,6 +616,7 @@ async fn execute(
     }
 }
 
+#[cfg(target_os = "linux")]
 async fn execute_input(
     controller: &ComputerController,
     request: &ComputerRequest,
@@ -685,6 +717,7 @@ async fn execute_input(
     Ok(json!({"executed":true,"verificationRequired":true}))
 }
 
+#[cfg(target_os = "linux")]
 async fn move_absolute(
     controller: &ComputerController,
     portal: &PortalSession,
@@ -714,6 +747,7 @@ async fn move_absolute(
         .await
         .map_err(|e| e.to_string())
 }
+#[cfg(target_os = "linux")]
 async fn send_key(
     controller: &ComputerController,
     portal: &PortalSession,

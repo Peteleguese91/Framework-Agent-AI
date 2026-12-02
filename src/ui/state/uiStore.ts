@@ -13,7 +13,7 @@ interface UiState {
 }
 
 export const useUiStore = create<UiState>((set) => ({
-  bottomPanelOpen: true,
+  bottomPanelOpen: false,
   bottomPanelTab: "terminal",
   theme: "dark",
   toggleBottomPanel: () => set((state) => ({ bottomPanelOpen: !state.bottomPanelOpen })),

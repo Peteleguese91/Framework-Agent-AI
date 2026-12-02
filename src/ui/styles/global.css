@@ -1,4 +1,4 @@
-:root {
+﻿:root {
   color-scheme: dark;
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color: #d7dbe4;
@@ -237,7 +237,7 @@ body { background: radial-gradient(circle at 50% 38%, #092234 0, #02080e 52%, #0
 .knowledge-panel article { padding:6px; border-left:1px solid #32dcef55; }
 .knowledge-panel article p { margin:3px 0; }.knowledge-panel [role="alert"] { margin-top:6px; color:#ff7d87; font-size:9px; }
 
-.jarvis-home { --hud-x:50%; --hud-y:50%; position:relative; flex:1; min-height:0; overflow:hidden; isolation:isolate; background:radial-gradient(circle at 50% 50%,rgba(9,52,70,.42),transparent 42%),linear-gradient(155deg,#020b12,#031019 54%,#01070c); cursor:crosshair; }
+.jarvis-home { --hud-x:50%; --hud-y:50%; container-type:inline-size; position:relative; flex:1; min-height:0; overflow:hidden; isolation:isolate; display:flex; flex-direction:column; justify-content:space-between; padding:12px 14px; background:radial-gradient(circle at 50% 50%,rgba(9,52,70,.42),transparent 42%),linear-gradient(155deg,#020b12,#031019 54%,#01070c); cursor:crosshair; }
 .jarvis-home::before { content:""; position:absolute; inset:0; z-index:-1; pointer-events:none; background:radial-gradient(250px circle at var(--hud-x) var(--hud-y),rgba(62,225,247,.1),transparent 70%); }
 .jarvis-home::after { content:""; position:absolute; inset:0; z-index:5; pointer-events:none; opacity:.17; background:repeating-linear-gradient(0deg,transparent 0 3px,rgba(70,224,246,.08) 4px); mix-blend-mode:screen; }
 .hud-grid { position:absolute; inset:35% -15% -50%; transform:perspective(420px) rotateX(67deg); transform-origin:50% 0; opacity:.24; background-image:linear-gradient(#27cce944 1px,transparent 1px),linear-gradient(90deg,#27cce944 1px,transparent 1px); background-size:38px 38px; mask-image:linear-gradient(#000,transparent 83%); }
@@ -247,32 +247,32 @@ body { background: radial-gradient(circle at 50% 38%, #092234 0, #02080e 52%, #0
 .hud-bracket { position:absolute; width:70px; height:70px; pointer-events:none; border-color:#46e4fa; opacity:.48; }
 .hud-bracket-a { left:11%; top:11%; border-top:1px solid; border-left:1px solid; }
 .hud-bracket-b { right:11%; bottom:11%; border-right:1px solid; border-bottom:1px solid; }
-.hud-card { position:absolute; z-index:3; width:min(28%,240px); padding:12px 14px; border:1px solid rgba(73,222,241,.2); color:#b7e6ed; background:linear-gradient(110deg,rgba(5,30,42,.78),rgba(4,18,28,.28)); clip-path:polygon(0 0,94% 0,100% 10px,100% 100%,6% 100%,0 calc(100% - 10px)); backdrop-filter:blur(5px); box-shadow:inset 3px 0 #2cd9ef55; }
-.hud-card small { color:#48cadd; font-size:7px; letter-spacing:.18em; }
-.hud-card h1 { margin:5px 0 2px; color:#ddfaff; font-size:16px; font-weight:400; letter-spacing:.11em; }
-.hud-card h1 span { color:#4ae8fb; font-weight:700; }
-.hud-card p { margin:4px 0; overflow:hidden; color:#6f9eaa; font-size:9px; text-overflow:ellipsis; white-space:nowrap; }
-.hud-card-system { left:5%; top:8%; }
-.hud-card-system div { margin-top:9px; color:#6bbbc8; font-size:8px; letter-spacing:.1em; }
-.hud-card-system i { display:inline-block; width:5px; height:5px; margin-right:5px; border-radius:50%; background:#647b82; }
-.hud-card-system i.connected { background:#61f2c3; box-shadow:0 0 8px #61f2c3; }
-.hud-card-system i.error { background:#ff6e78; box-shadow:0 0 8px #ff6e78; }
-.hud-card-telemetry { right:5%; top:8%; }
-.hud-card dl { display:grid; gap:4px; margin:8px 0 0; }
-.hud-card dl div { display:flex; justify-content:space-between; border-bottom:1px solid #49dff015; font-size:8px; }
-.hud-card dt { color:#568a96; }.hud-card dd { margin:0; color:#86ecf7; }
-.hud-card-task { left:5%; bottom:10%; }
-.hud-card-task strong { display:block; margin-top:7px; overflow:hidden; color:#ffd18a; font-size:10px; font-weight:500; text-overflow:ellipsis; white-space:nowrap; }
-.jarvis-readout { position:absolute; z-index:3; left:50%; bottom:9%; display:flex; align-items:center; gap:9px; transform:translateX(-50%); color:#67aebb; font-size:7px; letter-spacing:.17em; }
-.jarvis-readout::before,.jarvis-readout::after { content:""; width:28px; height:1px; background:linear-gradient(90deg,transparent,#42dff4); }
-.jarvis-readout::after { transform:scaleX(-1); }
-.jarvis-readout b { color:#bdf8ff; font-weight:500; }.jarvis-readout em { color:#ffbf62; font-style:normal; }
-.hud-open-project { position:absolute; z-index:6; right:5%; bottom:10%; padding:9px 14px; border:1px solid #48dff466; clip-path:polygon(7px 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%,0 7px); background:rgba(7,48,62,.68); color:#9beef7; font-size:8px; letter-spacing:.12em; cursor:pointer; }
-.hud-open-project:hover { background:#0b5a6d; box-shadow:0 0 24px #38dcf333; }.hud-open-project span { color:#ffc36a; }
-.hud-coordinates { position:absolute; right:5%; bottom:10%; color:#477b87; font:7px/1.65 Consolas,monospace; text-align:right; letter-spacing:.08em; }
-.hud-open-project + .hud-coordinates { bottom:3.5%; }
-@media (max-width:900px) { .hud-card { width:31%; }.hud-card-system,.hud-card-task { left:3%; }.hud-card-telemetry,.hud-open-project,.hud-coordinates { right:3%; } }
-@media (max-width:650px) { .hud-card { width:42%; }.hud-card-task { display:none; }.jarvis-readout { bottom:5%; }.hud-card h1 { font-size:12px; } }
+.hud-bar { position:relative; z-index:4; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; pointer-events:none; }
+.hud-bar > * { pointer-events:auto; }
+.hud-pill { padding:8px 12px; border:1px solid rgba(92,214,255,.22); border-radius:8px; color:#d2f0ff; background:linear-gradient(135deg,rgba(7,18,38,.72),rgba(12,14,34,.58)); backdrop-filter:blur(10px); box-shadow:0 6px 24px rgba(1,6,18,.55),inset 0 1px 0 rgba(130,230,255,.12); }
+.hud-brand-row { display:flex; align-items:baseline; gap:7px; }
+.hud-brand-row h1 { margin:0; color:#e2f8ff; font-size:14px; font-weight:700; letter-spacing:.14em; }
+.hud-brand-row small { color:#63dfff; font-size:8px; letter-spacing:.14em; }
+.hud-workspace-tag { padding:1px 6px; border:1px solid rgba(99,223,255,.25); border-radius:3px; color:#9beef7; font-size:8px; max-width:140px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.hud-status-line { display:flex; align-items:center; gap:6px; margin-top:3px; color:#79a9c4; font-size:9px; letter-spacing:.06em; }
+.hud-status-line i { display:inline-block; width:6px; height:6px; border-radius:50%; background:#647b82; flex-shrink:0; }
+.hud-status-line i.connected { background:#61f2c3; box-shadow:0 0 8px #61f2c3; }
+.hud-status-line i.error { background:#ff6e78; box-shadow:0 0 8px #ff6e78; }
+.hud-telemetry-row { display:flex; align-items:center; gap:14px; margin:0; }
+.hud-telemetry-row div { display:flex; align-items:baseline; gap:5px; font-size:9px; }
+.hud-telemetry-row dt { color:#678aa4; font-size:8px; letter-spacing:.1em; }
+.hud-telemetry-row dd { margin:0; color:#6ae9ff; font-weight:600; }
+.hud-card-task { max-width:min(100%,420px); min-width:0; }
+.hud-task-line { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.hud-task-line strong { color:#ad9bff; font-size:10px; font-weight:600; letter-spacing:.06em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:260px; }
+.hud-matrix-badge { padding:1px 6px; border-radius:3px; background:rgba(99,223,255,.1); color:#bff5ff; font-size:8px; letter-spacing:.1em; }
+.hud-card-task p { margin:3px 0 0; color:#678aa4; font-size:9px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.hud-launch-cta { flex-shrink:0; }
+@container (max-width:540px) {
+  .hud-bar { justify-content:flex-start; }
+  .hud-telemetry-row { gap:10px; }
+  .hud-card-task { width:100%; }
+}
 @media (prefers-reduced-motion:reduce) { .jarvis-home::after { display:none; } }
 
 /* Mark II command architecture */
@@ -519,7 +519,7 @@ button:not(:disabled):active { transform: translateY(1px) scale(0.985); }
 }
 
 
-/* Option B — Aether Tactical HUD Theme (Titanium & Warm Amber/Gold) */
+/* Option B â€” Aether Tactical HUD Theme (Titanium & Warm Amber/Gold) */
 :root {
   --bg: #06070a;
   --panel: rgba(18, 23, 33, 0.95);
@@ -850,3 +850,57 @@ body {
 /* Deep space backdrop for JarvisCore */
 .jarvis-home .hud-grid { opacity: 0.04; }
 .jarvis-home::after { opacity: 0.03; }
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+/* Command Center Theme (Pitch-Black #05060a + Amber/Gold Micro-Glow) */
+.app-shell, .top-bar, .project-explorer, .agent-panel, .bottom-panel, .status-bar {
+  font-family: 'Space Grotesk', system-ui, sans-serif !important;
+  background: #05060a !important;
+  color: #f4f4f5 !important;
+}
+.top-bar {
+  border-bottom: 1px solid rgba(245, 158, 11, 0.28) !important;
+  box-shadow: 0 4px 24px rgba(245, 158, 11, 0.06) !important;
+}
+.project-explorer, .agent-panel {
+  background: #07080d !important;
+  border: 1px solid rgba(245, 158, 11, 0.25) !important;
+  border-radius: 4px !important;
+  margin: 4px !important;
+  box-shadow: 0 0 20px rgba(245, 158, 11, 0.06), inset 0 1px 0 rgba(251, 191, 36, 0.1) !important;
+}
+.project-explorer > header, .agent-panel > header, .panel-header {
+  background: rgba(245, 158, 11, 0.06) !important;
+  border-bottom: 1px solid rgba(245, 158, 11, 0.22) !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  letter-spacing: 0.12em !important;
+  color: #fde68a !important;
+}
+.top-bar .top-button, .top-bar .icon-button, .top-bar .model-select select {
+  background: #0c0e16 !important;
+  border: 1px solid rgba(245, 158, 11, 0.28) !important;
+  color: #e4e4e7 !important;
+  border-radius: 4px !important;
+}
+.top-bar .top-button:hover, .top-bar .icon-button:hover {
+  border-color: #fbbf24 !important;
+  color: #fffbeb !important;
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.25) !important;
+}
+.top-bar .agent-mode .mode-active {
+  background: rgba(245, 158, 11, 0.2) !important;
+  color: #fde68a !important;
+  box-shadow: inset 0 -2px #f59e0b !important;
+}
+.project-explorer button, .agent-panel button, .hud-open-project, .hud-launch-cta {
+  background: linear-gradient(135deg, #b45309, #d97706) !important;
+  border: 1px solid rgba(251, 191, 36, 0.55) !important;
+  color: #fffbeb !important;
+  border-radius: 4px !important;
+  box-shadow: 0 0 16px rgba(245, 158, 11, 0.22) !important;
+}
+.status-bar {
+  border-top: 1px solid rgba(245, 158, 11, 0.2) !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  color: #a1a1aa !important;
+}

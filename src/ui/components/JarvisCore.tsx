@@ -367,7 +367,7 @@ export function JarvisCore() {
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 50);
-    camera.position.set(0, 0.15, 4.35);
+    camera.position.set(0, 0.15, 5.3);
 
     const composer = new EffectComposer(renderer);
     const renderPass = new RenderPass(scene, camera);
@@ -656,48 +656,48 @@ export function JarvisCore() {
         <canvas
           ref={canvasRef}
           className="jarvis-canvas"
-          aria-label={`GravityForge 3D holographic core. Operation ${opLabel}. System ${state}. Voice ${voicePhase}.`}
+          aria-label={`Kiri 3D holographic core. Operation ${opLabel}. System ${state}. Voice ${voicePhase}.`}
         />
       </div>
       <button className="jarvis-core-hit" aria-label="Run neural scan" onClick={() => setScan(performance.now())} />
       <div className="hud-bracket hud-bracket-a" aria-hidden="true" />
       <div className="hud-bracket hud-bracket-b" aria-hidden="true" />
-      <section className="hud-card hud-card-system">
-        <small>GF // COGNITIVE INTERFACE</small>
-        <h1>GRAVITY<span>FORGE</span></h1>
-        <p>{workspace ? workspace.name : "Awaiting workspace link"}</p>
-        <div><i className={connection} /> {model || "NO MODEL"} · {connection.toUpperCase()}</div>
-      </section>
-      <section className="hud-card hud-card-telemetry">
-        <small>LIVE TELEMETRY</small>
-        <dl>
-          <div><dt>CORE</dt><dd>{state}</dd></div>
-          <div><dt>VOICE</dt><dd>{voicePhase}</dd></div>
-          <div><dt>FILES</dt><dd>{projectFiles}</dd></div>
-        </dl>
-      </section>
-      <section className="hud-card hud-card-task">
-        <small>CURRENT DIRECTIVE</small>
-        <strong>{task?.goal ?? "SYSTEM READY"}</strong>
-        <p>{task ? `${task.iteration} cycles · ${task.toolCalls.length} tool calls` : "Select a workspace or issue a directive."}</p>
-      </section>
-      <div className="jarvis-readout">
-        <span>PARTICLE MATRIX</span>
-        <b>{opLabel}</b>
-        <em>{String(energyPct).padStart(2, "0")}%</em>
-      </div>
-      {!workspace ? (
-        <LaunchButton
-          label="INITIALIZE WORKSPACE"
-          className="hud-launch-cta"
-          onClick={() => void choose()}
-        />
-      ) : null}
-      <div className="hud-coordinates" aria-hidden="true">
-        CORE 01 / {opLabel}<br />
-        VOICE-LINK {voiceActive ? "ACTIVE" : "IDLE"}<br />
-        LOCAL SECURE CHANNEL
-      </div>
+      <header className="hud-bar hud-bar-top">
+        <section className="hud-pill hud-card-system">
+          <div className="hud-brand-row">
+            <h1>KIRI</h1>
+            <small>AI CORE</small>
+            {workspace ? <span className="hud-workspace-tag">{workspace.name}</span> : null}
+          </div>
+          <div className="hud-status-line">
+            <i className={connection} />
+            <span>{model || "NO MODEL"} · {connection.toUpperCase()}</span>
+          </div>
+        </section>
+        <section className="hud-pill hud-card-telemetry" aria-label="Live telemetry">
+          <dl className="hud-telemetry-row">
+            <div><dt>CORE</dt><dd>{state}</dd></div>
+            <div><dt>VOICE</dt><dd>{voicePhase}</dd></div>
+            <div><dt>FILES</dt><dd>{projectFiles}</dd></div>
+          </dl>
+        </section>
+      </header>
+      <footer className="hud-bar hud-bar-bottom">
+        <section className="hud-pill hud-card-task">
+          <div className="hud-task-line">
+            <strong>{task?.goal ?? "SYSTEM READY"}</strong>
+            <span className="hud-matrix-badge">{opLabel} · {String(energyPct).padStart(2, "0")}%</span>
+          </div>
+          <p>{task ? `${task.iteration} cycles · ${task.toolCalls.length} tool calls` : "Select a workspace or issue a directive."}</p>
+        </section>
+        {!workspace ? (
+          <LaunchButton
+            label="INITIALIZE WORKSPACE"
+            className="hud-launch-cta"
+            onClick={() => void choose()}
+          />
+        ) : null}
+      </footer>
     </div>
   );
 }
