@@ -1,20 +1,23 @@
 import { useState } from "react";
 import { useComputerStore } from "../computer/computerStore";
 import { useVoiceStore } from "./voiceStore";
+import { LaunchButton } from "../ui/components/LaunchButton";
 
 export function VoicePanel() {
   const voice = useVoiceStore(); const computer = useComputerStore((state) => state.status); const [settingsOpen, setSettingsOpen] = useState(false);
   const active = voice.settings.enabled;
-  return <section className={`voice-panel ${voice.status.phase === "LISTENING" ? "listening" : ""}`} aria-label="Voice Mode">
+  return <section className={`voice-panel ${active ? "voice-active" : "voice-compact"} ${voice.status.phase === "LISTENING" ? "listening" : ""}`} aria-label="Voice Mode">
     <div className="voice-heading"><strong>VOICE</strong><span>{voice.status.phase}</span><button onClick={() => setSettingsOpen((value) => !value)} aria-label="Voice settings">⚙</button></div>
-    <div className="voice-summary"><span>Microphone: {voice.devices.find((item) => item.id === voice.settings.inputDevice)?.name ?? "None"}</span><span>Computer: {computer?.authorized ? "ON" : "OFF"}</span></div>
-    <div className="voice-level" aria-label={`Input level ${voice.inputLevel.level}`}><span>Input level: {voice.inputLevel.level}</span><div><i style={{ width: `${Math.min(100, voice.inputLevel.peak * 400)}%` }} /></div></div>
+    {(active || settingsOpen) ? <>
+      <div className="voice-summary"><span>Microphone: {voice.devices.find((item) => item.id === voice.settings.inputDevice)?.name ?? "None"}</span><span>Computer: {computer?.authorized ? "ON" : "OFF"}</span></div>
+      <div className="voice-level" aria-label={`Input level ${voice.inputLevel.level}`}><span>Input level: {voice.inputLevel.level}</span><div><i style={{ width: `${Math.min(100, voice.inputLevel.peak * 400)}%` }} /></div></div>
+    </> : null}
     {settingsOpen ? <VoiceSettings /> : null}
     {active ? <div className="voice-actions">
       <button className="push-to-talk" disabled={!voice.settings.sttEnabled || (voice.busy && voice.status.phase !== "LISTENING")} onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); void voice.beginPushToTalk(); }} onPointerUp={() => void voice.endPushToTalk()} onPointerCancel={() => void voice.endPushToTalk()}>Hold to Talk</button>
       {voice.status.phase === "SPEAKING" ? <button onClick={() => void voice.interruptSpeech()}>Stop speech</button> : null}
       <button className="danger-button" onClick={() => void voice.stopAgent()}>Stop all</button><button onClick={() => void voice.disable()}>Off</button>
-    </div> : <button className="voice-enable" disabled={voice.busy} onClick={() => void voice.enable()}>Voice Features: OFF — Enable</button>}
+    </div> : <LaunchButton label="Voice Features: OFF — Enable" icon="mic" className="voice-enable gf-launch-compact" disabled={voice.busy} onClick={() => void voice.enable()} />}
     {voice.transcript ? <div className="voice-transcript"><b>YOU</b> {voice.transcript.text}<small>Language: {voice.transcript.detectedLanguage ?? voice.transcript.languageRequested} · model: {voice.transcript.modelName} · STT {voice.transcript.speechEndToTranscriptMs} ms</small><small>Input {voice.transcript.audio.inputSampleRate} Hz/{voice.transcript.audio.inputChannels} ch → {voice.transcript.audio.processedSampleRate} Hz mono · level {voice.transcript.audio.level} · RMS {voice.transcript.audio.rms.toFixed(4)} · peak {voice.transcript.audio.peak.toFixed(4)} · silence {voice.transcript.audio.silencePercent.toFixed(1)}%</small><small>Session {voice.transcript.captureSessionId} · RAW {voice.transcript.rawCaptureHash} · RESAMPLED {voice.transcript.postResampleHash} · WHISPER {voice.transcript.whisperInputHash}</small>{voice.transcript.diagnosticFiles.length ? <small>Diagnostic files: {voice.transcript.diagnosticFiles.join(" · ")}</small> : null}</div> : null}
     {voice.response ? <div className="voice-transcript"><b>ASSISTANT</b> {voice.response}</div> : null}
     {Object.keys(voice.metrics).length ? <small className="voice-metrics">STT {voice.metrics.speechEndToTranscriptMs ?? "—"} ms · LLM first {voice.metrics.transcriptToFirstTokenMs ?? "—"} ms · total {voice.metrics.totalResponseMs ?? "—"} ms</small> : null}

@@ -335,3 +335,518 @@ body { background: radial-gradient(circle at 50% 38%, #092234 0, #02080e 52%, #0
 .control-center-backdrop,.browser-backdrop { inset:46px 0 23px; }
 @media(max-width:900px){.compact-brand strong{display:none}.compact-brand{min-width:27px}.menu-title{padding-inline:6px}.compact-runtime{display:none}}
 @media(max-width:600px){.app-shell{grid-template-rows:46px minmax(0,1fr) 23px}.desktop-menu .menu-root:nth-child(2),.desktop-menu .menu-root:nth-child(3){display:none}.menu-title{font-size:10px}}
+
+
+/* Modern dynamic UI, button effects & operation-reactive HUD */
+@keyframes menuPopIn {
+  from { opacity: 0; transform: translateY(-6px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes statusPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(85, 223, 245, 0.55); }
+  50% { box-shadow: 0 0 0 5px rgba(85, 223, 245, 0); }
+}
+
+button {
+  transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+              border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+              color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+              box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1),
+              transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+button:not(:disabled):active { transform: translateY(1px) scale(0.985); }
+
+/* Shimmer + glow on primary & action buttons */
+.primary-button,
+.hud-open-project,
+.composer button:not(:disabled),
+.push-to-talk:not(:disabled),
+.voice-enable:not(:disabled),
+.control-action {
+  position: relative;
+  overflow: hidden;
+  border-radius: 6px !important;
+  box-shadow: 0 4px 16px rgba(32, 200, 232, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+.primary-button::after,
+.hud-open-project::after,
+.composer button:not(:disabled)::after,
+.push-to-talk:not(:disabled)::after,
+.voice-enable:not(:disabled)::after,
+.control-action::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-110%) skewX(-20deg);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.24), transparent);
+  transition: transform 520ms cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+}
+.primary-button:hover:not(:disabled)::after,
+.hud-open-project:hover::after,
+.composer button:hover:not(:disabled)::after,
+.push-to-talk:hover:not(:disabled)::after,
+.voice-enable:hover:not(:disabled)::after,
+.control-action:hover::after {
+  transform: translateX(115%) skewX(-20deg);
+}
+.primary-button:hover:not(:disabled),
+.hud-open-project:hover,
+.composer button:hover:not(:disabled),
+.voice-enable:hover:not(:disabled),
+.control-action:hover {
+  border-color: rgba(110, 238, 255, 0.72);
+  box-shadow: 0 6px 24px rgba(53, 223, 244, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  transform: translateY(-1px);
+}
+
+/* Animated glassmorphism dropdowns */
+.menu-title { border-radius: 6px; padding: 0 11px; font-weight: 500; }
+.menu-title:hover, .menu-title.active {
+  background: rgba(65, 206, 235, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(84, 214, 240, 0.25);
+}
+.menu-dropdown {
+  top: 42px;
+  width: 244px;
+  padding: 6px;
+  border-radius: 8px;
+  border: 1px solid rgba(90, 212, 238, 0.26);
+  background: rgba(8, 17, 26, 0.88);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 20px 55px rgba(0, 0, 0, 0.75), 0 0 24px rgba(45, 200, 235, 0.08);
+  animation: menuPopIn 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.menu-item {
+  border-radius: 5px;
+  min-height: 31px;
+  padding: 0 9px;
+}
+.menu-item-label { display: inline-flex; align-items: center; gap: 8px; }
+.menu-item-icon { font-style: normal; font-size: 12px; opacity: 0.82; width: 15px; text-align: center; }
+.menu-item:hover:not(:disabled) {
+  background: linear-gradient(90deg, rgba(24, 92, 122, 0.68), rgba(16, 56, 78, 0.55));
+  box-shadow: inset 2px 0 0 #45e4ff;
+}
+.menu-item.separated { margin-top: 6px; padding-top: 4px; }
+
+/* 1-click segmented mode pill in TopBar */
+.app-menubar .segmented-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 29px;
+  padding: 2px;
+  border: 1px solid rgba(84, 192, 221, 0.22);
+  border-radius: 7px;
+  background: rgba(6, 16, 25, 0.85);
+}
+.app-menubar .segmented-mode button {
+  height: 23px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #7ea0ad;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+.app-menubar .segmented-mode button:hover:not(:disabled) { color: #dcf8ff; background: rgba(65, 185, 215, 0.12); }
+.app-menubar .segmented-mode button.mode-active[data-mode="ask"] {
+  color: #e4ddff;
+  background: linear-gradient(135deg, rgba(114, 92, 245, 0.55), rgba(65, 52, 168, 0.45));
+  box-shadow: 0 0 14px rgba(124, 108, 255, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+.app-menubar .segmented-mode button.mode-active[data-mode="agent"] {
+  color: #d6fbff;
+  background: linear-gradient(135deg, rgba(24, 178, 214, 0.52), rgba(14, 94, 128, 0.48));
+  box-shadow: 0 0 14px rgba(53, 223, 244, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+.app-menubar .segmented-mode button.mode-active[data-mode="autonomous"] {
+  color: #fff0d1;
+  background: linear-gradient(135deg, rgba(228, 136, 36, 0.58), rgba(142, 72, 14, 0.5));
+  box-shadow: 0 0 14px rgba(255, 170, 59, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+.app-menubar .compact-runtime {
+  border-radius: 7px;
+  height: 29px;
+  padding: 0 9px;
+  border-color: rgba(84, 192, 221, 0.22);
+  background: rgba(8, 20, 31, 0.85);
+}
+.app-menubar .compact-runtime:hover { border-color: rgba(84, 214, 240, 0.48); }
+.app-menubar .settings-trigger { border-radius: 7px; height: 29px; width: 32px; }
+.app-menubar .settings-trigger i { animation: statusPulse 2.4s infinite; }
+
+/* Compact VoicePanel when OFF */
+.voice-panel { border-radius: 8px; }
+.voice-panel.voice-compact { display: flex; flex-direction: column; gap: 6px; padding: 7px 9px; }
+.voice-enable {
+  height: 28px;
+  border: 1px solid rgba(72, 216, 240, 0.28) !important;
+  background: linear-gradient(135deg, rgba(16, 56, 76, 0.8), rgba(8, 28, 42, 0.9)) !important;
+  color: #bcefff;
+  font-weight: 500;
+}
+
+/* Fix HUD card clipping & add operation-reactive accents */
+.hud-card {
+  width: clamp(168px, 26%, 248px);
+  padding: 11px 13px;
+  border-radius: 6px;
+  transition: border-color 350ms ease, box-shadow 350ms ease;
+}
+.hud-card h1 { font-size: clamp(12px, 1.55vw, 16px); letter-spacing: 0.08em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud-card-task p { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+.jarvis-home.op-speaking .hud-bracket { border-color: #35f2ff; filter: drop-shadow(0 0 8px #35f2ff); }
+.jarvis-home.op-listening .hud-bracket { border-color: #ff5e8a; filter: drop-shadow(0 0 8px #ff5e8a); }
+.jarvis-home.op-writing .hud-bracket { border-color: #2ef2b8; filter: drop-shadow(0 0 8px #2ef2b8); }
+.jarvis-home.op-acting .hud-bracket { border-color: #ffaa3b; filter: drop-shadow(0 0 8px #ffaa3b); }
+.jarvis-home.op-planning .hud-bracket { border-color: #9476ff; filter: drop-shadow(0 0 8px #9476ff); }
+.jarvis-home.op-failed .hud-bracket { border-color: #ff5a6e; filter: drop-shadow(0 0 8px #ff5a6e); }
+
+.jarvis-home.op-writing .jarvis-readout b { color: #7effdb; text-shadow: 0 0 12px #2ef2b8; }
+.jarvis-home.op-acting .jarvis-readout b { color: #ffe099; text-shadow: 0 0 12px #ffaa3b; }
+.jarvis-home.op-listening .jarvis-readout b { color: #ffb3c9; text-shadow: 0 0 12px #ff5e8a; }
+.jarvis-home.op-planning .jarvis-readout b { color: #d1c2ff; text-shadow: 0 0 12px #9476ff; }
+.jarvis-home.op-failed .jarvis-readout b { color: #ffb0b8; text-shadow: 0 0 12px #ff5a6e; }
+
+@media (max-width: 900px) {
+  .app-menubar .segmented-mode button { padding: 0 6px; font-size: 9px; }
+}
+
+
+/* Option B — Aether Tactical HUD Theme (Titanium & Warm Amber/Gold) */
+:root {
+  --bg: #06070a;
+  --panel: rgba(18, 23, 33, 0.95);
+  --raised: rgba(27, 34, 48, 0.9);
+  --border: rgba(245, 158, 11, 0.28);
+  --text: #f1f5f9;
+  --muted: #94a3b8;
+  --accent: #f59e0b;
+  --accent-soft: rgba(245, 158, 11, 0.16);
+  --amber: #fbbf24;
+  --ice: #38bdf8;
+}
+
+body {
+  background: radial-gradient(circle at 50% 35%, #161b24 0%, #07090d 62%, #030406 100%);
+}
+.app-shell {
+  background: linear-gradient(150deg, #090b10 0%, #050609 100%);
+}
+.app-shell::before {
+  opacity: 0.12;
+  background-image: linear-gradient(rgba(245, 158, 11, 0.1) 1px, transparent 1px),
+                    linear-gradient(90deg, rgba(56, 189, 248, 0.1) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+/* Titanium TopBar */
+.app-menubar {
+  background: linear-gradient(180deg, rgba(22, 27, 37, 0.98), rgba(11, 14, 20, 0.97));
+  border-bottom: 1px solid rgba(245, 158, 11, 0.34);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7), inset 0 -1px 0 rgba(56, 189, 248, 0.16);
+}
+.compact-brand .brand-mark {
+  clip-path: polygon(20% 0, 80% 0, 100% 20%, 100% 80%, 80% 100%, 20% 100%, 0 80%, 0 20%);
+  border-radius: 0;
+  background: linear-gradient(135deg, #f59e0b, #b45309 65%, #38bdf8 145%);
+  box-shadow: 0 0 18px rgba(245, 158, 11, 0.45);
+}
+.compact-brand strong { color: #fef3c7; letter-spacing: 0.16em; }
+
+/* Floating Tactical Bento Workspace with Corner Brackets */
+.workspace {
+  gap: 8px;
+  padding: 8px;
+  background: radial-gradient(circle at 50% 45%, rgba(30, 26, 20, 0.36), rgba(5, 6, 9, 0.98));
+}
+.workbench { gap: 8px; }
+.project-panel,
+.editor-surface,
+.bottom-panel,
+.agent-panel {
+  position: relative;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 4px;
+  background-color: rgba(17, 22, 32, 0.95);
+  background-image:
+    linear-gradient(#f59e0b, #f59e0b), linear-gradient(#f59e0b, #f59e0b),
+    linear-gradient(#38bdf8, #38bdf8), linear-gradient(#38bdf8, #38bdf8),
+    linear-gradient(#38bdf8, #38bdf8), linear-gradient(#38bdf8, #38bdf8),
+    linear-gradient(#f59e0b, #f59e0b), linear-gradient(#f59e0b, #f59e0b);
+  background-repeat: no-repeat;
+  background-size: 12px 2px, 2px 12px, 12px 2px, 2px 12px, 12px 2px, 2px 12px, 12px 2px, 2px 12px;
+  background-position: 0 0, 0 0, 100% 0, 100% 0, 0 100%, 0 100%, 100% 100%, 100% 100%;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+}
+
+.panel-heading,
+.editor-tabs,
+.bottom-tabs {
+  background: linear-gradient(90deg, rgba(28, 34, 48, 0.98), rgba(16, 20, 29, 0.94));
+  border-bottom: 1px solid rgba(245, 158, 11, 0.22);
+  color: #fde68a;
+}
+.panel-heading::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 1px;
+  background: #f59e0b;
+  box-shadow: 0 0 10px #f59e0b;
+}
+.editor-tab.active,
+.bottom-tabs button.active {
+  color: #fffbeb;
+  border-color: #f59e0b;
+  background: linear-gradient(180deg, rgba(245, 158, 11, 0.2), rgba(245, 158, 11, 0.04));
+}
+
+/* Chamfered Tactical Buttons */
+.primary-button,
+.hud-open-project,
+.control-action,
+.composer button:not(:disabled),
+.voice-enable:not(:disabled) {
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  border-radius: 0 !important;
+  border: 1px solid rgba(245, 158, 11, 0.65) !important;
+  background: linear-gradient(135deg, rgba(180, 83, 9, 0.9), rgba(40, 32, 24, 0.94)) !important;
+  color: #fffbeb !important;
+  box-shadow: 0 4px 18px rgba(245, 158, 11, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
+}
+.primary-button:hover:not(:disabled),
+.hud-open-project:hover,
+.control-action:hover,
+.composer button:hover:not(:disabled),
+.voice-enable:hover:not(:disabled) {
+  border-color: rgba(251, 191, 36, 0.95) !important;
+  background: linear-gradient(135deg, rgba(217, 119, 6, 0.95), rgba(14, 116, 144, 0.85)) !important;
+  box-shadow: 0 6px 24px rgba(245, 158, 11, 0.42), 0 0 14px rgba(56, 189, 248, 0.22) !important;
+}
+
+/* Tactical HUD Canvas & Cards */
+.jarvis-home {
+  background:
+    radial-gradient(circle at 50% 48%, rgba(120, 66, 12, 0.34), transparent 46%),
+    radial-gradient(circle at 66% 42%, rgba(56, 189, 248, 0.1), transparent 34%),
+    linear-gradient(160deg, #08090d, #10141d 58%, #06070a);
+}
+.hud-grid {
+  opacity: 0.18;
+  background-image: linear-gradient(rgba(245, 158, 11, 0.2) 1px, transparent 1px),
+                    linear-gradient(90deg, rgba(245, 158, 11, 0.2) 1px, transparent 1px);
+}
+.hud-bracket { border-color: #f59e0b; opacity: 0.7; }
+.hud-card {
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  border-radius: 0;
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
+  background: linear-gradient(125deg, rgba(24, 29, 41, 0.9), rgba(12, 15, 22, 0.72));
+  box-shadow: inset 3px 0 0 #f59e0b, 0 10px 26px rgba(0, 0, 0, 0.55);
+}
+.hud-card small { color: #fbbf24; font-weight: 700; }
+.hud-card h1 { color: #f8fafc; }
+.hud-card h1 span, .hud-card dd { color: #38bdf8; }
+.hud-card-task strong { color: #fbbf24; }
+.jarvis-readout { color: #cbd5e1; }
+.jarvis-readout b { color: #fef3c7; }
+.jarvis-readout em { color: #fbbf24; }
+.jarvis-readout::before, .jarvis-readout::after { background: linear-gradient(90deg, transparent, #f59e0b); }
+
+/* Right Sidebar & Status Bar */
+.composer, .voice-panel, .computer-control, .chat-message {
+  border-color: rgba(148, 163, 184, 0.24);
+  border-radius: 4px;
+  background: rgba(24, 30, 42, 0.85);
+}
+.voice-heading span { color: #fbbf24; }
+.pulse-orb {
+  border-color: rgba(245, 158, 11, 0.75);
+  background: radial-gradient(circle at 35% 32%, #fef3c7, #d97706 52%, #1e293b 82%);
+  box-shadow: 0 0 28px rgba(245, 158, 11, 0.38), 0 0 12px rgba(56, 189, 248, 0.2);
+}
+.status-bar {
+  background: linear-gradient(90deg, #10151f, #1b2434 50%, #10151f);
+  border-top: 1px solid rgba(245, 158, 11, 0.42);
+  color: #fde68a;
+}
+.menu-dropdown {
+  border-color: rgba(245, 158, 11, 0.38);
+  background: rgba(15, 19, 28, 0.94);
+  box-shadow: 0 20px 55px rgba(0, 0, 0, 0.85), 0 0 22px rgba(245, 158, 11, 0.14);
+}
+.menu-item:hover:not(:disabled) {
+  background: linear-gradient(90deg, rgba(245, 158, 11, 0.28), rgba(56, 189, 248, 0.14));
+  box-shadow: inset 2px 0 0 #fbbf24;
+}
+.app-menubar .settings-trigger {
+  border-color: rgba(245, 158, 11, 0.42);
+  background: rgba(32, 24, 16, 0.85);
+  color: #fbbf24;
+}
+.app-menubar .settings-trigger i { background: #fbbf24; box-shadow: 0 0 8px #f59e0b; }
+
+
+/*
+ * From Uiverse.io by adamgiebl - https://uiverse.io/adamgiebl/quiet-duck-78
+ * MIT License, Copyright (c) adamgiebl (Adam Giebl)
+ */
+.gf-launch-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-family: inherit;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 13px;
+  padding: 0.65em 1.25em 0.65em 0.95em;
+  color: #fffbeb;
+  background: #b45309;
+  background: linear-gradient(to right, #231206, #9a3412, #d97706);
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  letter-spacing: 0.05em;
+  border-radius: 16px;
+  box-shadow: 0 6px 20px rgba(245, 158, 11, 0.25);
+}
+.gf-launch-btn svg {
+  width: 1.25em;
+  height: 1.25em;
+  flex-shrink: 0;
+  margin-right: 2px;
+  transition: transform 0.5s cubic-bezier(0.76, 0, 0.24, 1);
+}
+.gf-launch-btn[data-icon="rocket"] svg {
+  transform: rotate(30deg);
+}
+.gf-launch-btn span {
+  transition: transform 0.5s cubic-bezier(0.76, 0, 0.24, 1);
+}
+.gf-launch-btn:hover:not(:disabled) {
+  border-color: rgba(251, 191, 36, 0.85);
+  box-shadow: 0 8px 26px rgba(245, 158, 11, 0.42);
+}
+.gf-launch-btn:hover:not(:disabled) svg {
+  transform: translateX(3px) scale(1.1);
+}
+.gf-launch-btn[data-icon="rocket"]:hover:not(:disabled) svg {
+  transform: translateX(5px) rotate(90deg);
+}
+.gf-launch-btn[data-icon="refresh"]:hover:not(:disabled) svg {
+  transform: rotate(180deg) scale(1.08);
+}
+.gf-launch-btn:hover:not(:disabled) span {
+  transform: translateX(5px);
+}
+.composer .gf-launch-btn {
+  border-radius: 16px !important;
+  clip-path: none !important;
+  padding: 0.45em 1em 0.45em 0.75em;
+  font-size: 12px;
+}
+.hud-launch-cta {
+  position: absolute;
+  z-index: 6;
+  right: 5%;
+  bottom: 10%;
+  font-size: 11px;
+  padding: 0.6em 1.2em 0.6em 0.9em;
+}
+.hud-launch-cta + .hud-coordinates { bottom: 3.5%; }
+.gf-launch-compact {
+  border-radius: 16px !important;
+  clip-path: none !important;
+  padding: 0.55em 1.05em 0.55em 0.8em !important;
+  font-size: 11px !important;
+}
+.gf-launch-sm {
+  border-radius: 16px !important;
+  clip-path: none !important;
+  height: auto !important;
+  padding: 0.45em 0.95em 0.45em 0.72em !important;
+  font-size: 11px !important;
+}
+.model-settings > footer { flex-wrap: wrap; }
+
+/* Ultra-compact HUD info strips around JarvisCore */
+.jarvis-home .hud-card {
+  width: auto;
+  max-width: 230px;
+  padding: 6px 10px;
+  clip-path: none;
+  border-radius: 6px;
+  border: 1px solid rgba(245, 158, 11, 0.24);
+  background: rgba(12, 16, 24, 0.62);
+  backdrop-filter: blur(8px);
+  box-shadow: inset 2px 0 0 #f59e0b, 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+.jarvis-home .hud-card small {
+  display: block;
+  font-size: 7px;
+  letter-spacing: 0.14em;
+  line-height: 1.1;
+}
+.jarvis-home .hud-card-system { left: 12px; top: 10px; }
+.jarvis-home .hud-card-system h1 {
+  margin: 2px 0 1px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+.jarvis-home .hud-card-system p {
+  margin: 1px 0;
+  font-size: 9px;
+}
+.jarvis-home .hud-card-system div {
+  margin-top: 3px;
+  font-size: 8px;
+}
+
+.jarvis-home .hud-card-telemetry {
+  right: 12px;
+  top: 10px;
+  max-width: none;
+}
+.jarvis-home .hud-card-telemetry dl {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 3px 0 0;
+}
+.jarvis-home .hud-card-telemetry dl div {
+  gap: 4px;
+  border-bottom: 0;
+  font-size: 8px;
+}
+
+.jarvis-home .hud-card-task {
+  left: 12px;
+  bottom: 12px;
+  max-width: 240px;
+}
+.jarvis-home .hud-card-task strong {
+  margin-top: 2px;
+  font-size: 9px;
+}
+.jarvis-home .hud-card-task p {
+  margin: 2px 0 0;
+  font-size: 8px;
+  -webkit-line-clamp: 1;
+}
+
+.jarvis-home .jarvis-readout { bottom: 14px; font-size: 7px; }
+.jarvis-home .hud-launch-cta { right: 12px; bottom: 12px; }
+.jarvis-home .hud-coordinates { display: none; }
+.jarvis-home .hud-bracket { width: 34px; height: 34px; opacity: 0.45; }
+.jarvis-home .hud-bracket-a { left: 6px; top: 6px; }
+.jarvis-home .hud-bracket-b { right: 6px; bottom: 6px; }
+
+/* Deep space backdrop for JarvisCore */
+.jarvis-home .hud-grid { opacity: 0.04; }
+.jarvis-home::after { opacity: 0.03; }

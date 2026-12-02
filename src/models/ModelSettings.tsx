@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useModelStore } from "./modelStore";
 import { providerSettingsSchema, type ProviderSettings } from "./types";
 import { localRuntimeApi, type LocalRuntimeConfig, type ModelInspection, type RuntimeCapabilities } from "./localRuntime";
+import { LaunchButton } from "../ui/components/LaunchButton";
 
 function number(value: string): number { return Number(value); }
 function size(bytes?: number): string { return bytes ? `${(bytes / 1024 ** 3).toFixed(2)} GiB` : "Unknown"; }
@@ -117,16 +118,16 @@ export function ModelSettings() {
       <footer>
         <span className={`connection-state ${store.connection}`}>{isLocal ? store.runtime.state : store.connection}</span>
         {isLocal ? <>
-          <button onClick={() => void store.unloadRuntime()} disabled={store.runtime.state === "STOPPED" || store.runtime.state === "STOPPING"}>Unload</button>
-          <button onClick={() => void store.restartRuntime()} disabled={store.runtime.state !== "READY"}>Restart</button>
-          <button onClick={() => void store.testCapabilities()} disabled={store.runtime.state !== "READY"}>Test Capabilities</button>
-          <button className="primary-button" onClick={() => void (async () => { if (await apply(true)) await store.loadRuntime(); })()} disabled={["STARTING", "LOADING_MODEL", "STOPPING"].includes(store.runtime.state)}>Load</button>
+          <LaunchButton label="Unload" icon="unload" className="gf-launch-sm" onClick={() => void store.unloadRuntime()} disabled={store.runtime.state === "STOPPED" || store.runtime.state === "STOPPING"} />
+          <LaunchButton label="Restart" icon="refresh" className="gf-launch-sm" onClick={() => void store.restartRuntime()} disabled={store.runtime.state !== "READY"} />
+          <LaunchButton label="Test Capabilities" icon="test" className="gf-launch-sm" onClick={() => void store.testCapabilities()} disabled={store.runtime.state !== "READY"} />
+          <LaunchButton label="Load" icon="load" className="gf-launch-sm" onClick={() => void (async () => { if (await apply(true)) await store.loadRuntime(); })()} disabled={["STARTING", "LOADING_MODEL", "STOPPING"].includes(store.runtime.state)} />
         </> : <>
-          <button onClick={() => void (async () => { if (await apply()) await store.testCapabilities(); })()} disabled={store.connection === "connecting"}>Test Capabilities</button>
-          <button onClick={() => void (async () => { if (await apply()) await store.refreshModels(); })()} disabled={store.connection === "connecting"}>Refresh Models</button>
-          <button onClick={() => void (async () => { if (await apply()) await store.testConnection(); })()} disabled={store.connection === "connecting"}>Test Connection</button>
+          <LaunchButton label="Test Capabilities" icon="test" className="gf-launch-sm" onClick={() => void (async () => { if (await apply()) await store.testCapabilities(); })()} disabled={store.connection === "connecting"} />
+          <LaunchButton label="Refresh Models" icon="refresh" className="gf-launch-sm" onClick={() => void (async () => { if (await apply()) await store.refreshModels(); })()} disabled={store.connection === "connecting"} />
+          <LaunchButton label="Test Connection" icon="test" className="gf-launch-sm" onClick={() => void (async () => { if (await apply()) await store.testConnection(); })()} disabled={store.connection === "connecting"} />
         </>}
-        <button onClick={() => void (async () => { if (await apply()) store.closeSettings(); })()}>Save</button>
+        <LaunchButton label="Save" icon="save" className="gf-launch-sm" onClick={() => void (async () => { if (await apply()) store.closeSettings(); })()} />
       </footer>
     </section>
   </div>;

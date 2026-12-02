@@ -4,6 +4,7 @@ import { useAgentStore } from "./agentStore";
 import { ComputerControl } from "../computer/ComputerControl";
 import { VoicePanel } from "../voice/VoicePanel";
 import { SubagentsPanel } from "../modules/subagents/SubagentsPanel";
+import { LaunchButton } from "../ui/components/LaunchButton";
 
 const displayContent = (content: ReturnType<typeof useModelStore.getState>["messages"][number]["content"]): string =>
   typeof content === "string" ? content : content?.filter((part) => part.type === "text").map((part) => part.text).join("\n") ?? "";
@@ -55,6 +56,6 @@ function AgentTaskPanel() {
     </>}
     {approval ? <section className="approval-card" role="alertdialog" aria-label="Agent approval"><strong>{approval.risk}: {approval.tool}</strong><p>{approval.reason}</p><pre>{JSON.stringify(approval.arguments, null, 2)}</pre><div><button onClick={() => resolveApproval("REJECT")}>Reject</button><button className="primary-button" onClick={() => resolveApproval("APPROVE_ONCE")}>Approve once</button></div></section> : null}
     {error ? <div className="model-error">{error}</div> : null}
-    <div className="composer"><textarea value={goal} onChange={(event) => setGoal(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); submit(); } }} disabled={active && task?.status !== "WAITING_USER"} placeholder={task?.status === "WAITING_USER" ? "Provide the requested information…" : active ? "Agent is working…" : "Describe a goal…"}/><button onClick={submit} disabled={!goal.trim() || (active && task?.status !== "WAITING_USER")}>{task?.status === "WAITING_USER" ? "Reply" : "Start"}</button></div>
+    <div className="composer"><textarea value={goal} onChange={(event) => setGoal(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); submit(); } }} disabled={active && task?.status !== "WAITING_USER"} placeholder={task?.status === "WAITING_USER" ? "Provide the requested information…" : active ? "Agent is working…" : "Describe a goal…"}/><LaunchButton label={task?.status === "WAITING_USER" ? "Reply" : "Start"} icon={task?.status === "WAITING_USER" ? "reply" : "rocket"} onClick={submit} disabled={!goal.trim() || (active && task?.status !== "WAITING_USER")} /></div>
   </aside>;
 }
