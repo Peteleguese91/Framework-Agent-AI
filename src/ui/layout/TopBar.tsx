@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { BRAND } from "../../app/branding";
+import { KiriLogo } from "../components/KiriLogo";
 import { BrowserPanel } from "../../browser/BrowserPanel";
 import { useEditorStore } from "../../editor/editorStore";
 import { useModelStore } from "../../models/modelStore";
@@ -36,6 +37,9 @@ export function TopBar() {
   const barRef = useRef<HTMLElement>(null);
   const toggleBottomPanel = useUiStore((state) => state.toggleBottomPanel);
   const toggleTheme = useUiStore((state) => state.toggleTheme);
+  const layoutMode = useUiStore((state) => state.layoutMode);
+  const setLayoutMode = useUiStore((state) => state.setLayoutMode);
+  const toggleLayoutMode = useUiStore((state) => state.toggleLayoutMode);
   const choose = useWorkspaceStore((state) => state.choose);
   const hasDirty = useEditorStore((state) => state.tabs.some((tab) => tab.dirty));
   const saveAll = useEditorStore((state) => state.saveAll);
@@ -92,7 +96,8 @@ export function TopBar() {
       { icon: "💾", label: "Save All", shortcut: "Ctrl+Shift+S", disabled: !hasDirty, action: () => { void saveAll(); setActiveMenu(null); } },
     ],
     View: [
-      { icon: "⌘", label: "Terminal", shortcut: "Ctrl+`", action: () => { toggleBottomPanel(); setActiveMenu(null); } },
+      { icon: "💬", label: layoutMode === "chat" ? "Switch to IDE View" : "Full Chat Only", shortcut: "Ctrl+Shift+L", action: () => { toggleLayoutMode(); setActiveMenu(null); } },
+      { icon: "⌘", label: "Terminal", shortcut: "Ctrl+`", separator: true, action: () => { setLayoutMode("ide"); toggleBottomPanel(); setActiveMenu(null); } },
       { icon: "⌥", label: "Git Changes", action: () => openBottom("changes") },
       { icon: "⇄", label: "Diff Review", action: () => openBottom("review") },
       { icon: "◐", label: "Toggle Theme", separator: true, action: () => { toggleTheme(); setActiveMenu(null); } },
@@ -112,8 +117,8 @@ export function TopBar() {
   return (
     <header className="top-bar app-menubar" ref={barRef}>
       <div className="command-brand compact-brand">
-        <div className="brand-mark" aria-label={BRAND.name}>{BRAND.shortName}</div>
-        <strong>GRAVITYFORGE</strong>
+        <div className="brand-mark" aria-label={BRAND.name}><KiriLogo size={25} /></div>
+        <strong>KIRI</strong>
       </div>
       <nav className="desktop-menu" aria-label="Application menu">
         {(Object.keys(menus) as MenuName[]).map((name) => (
@@ -160,6 +165,26 @@ export function TopBar() {
             <option key={model.id} value={model.id}>{model.id}</option>
           ))}
         </select>
+      </div>
+      <div className="layout-mode segmented-mode" role="group" aria-label="Workspace layout">
+        <button
+          type="button"
+          className={layoutMode === "ide" ? "mode-active" : undefined}
+          aria-pressed={layoutMode === "ide"}
+          title="IDE Workspace"
+          onClick={() => setLayoutMode("ide")}
+        >
+          IDE
+        </button>
+        <button
+          type="button"
+          className={layoutMode === "chat" ? "mode-active" : undefined}
+          aria-pressed={layoutMode === "chat"}
+          title="Full Chat Only (Ctrl+Shift+L)"
+          onClick={() => setLayoutMode("chat")}
+        >
+          Chat
+        </button>
       </div>
       <div className="agent-mode segmented-mode" role="group" aria-label="Agent mode">
         {MODES.map((item) => {

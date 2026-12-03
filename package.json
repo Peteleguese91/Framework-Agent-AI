@@ -14,7 +14,8 @@
     "verify:e2e": "node --no-warnings tests/e2e/runner.mjs --verify-suite --strict-thresholds",
     "verify": "npm run lint && npm run test:unit && npm run test:rust && npm run verify:e2e",
     "lint": "eslint . --max-warnings 0",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "build:windows": "tauri build --targets nsis,msi"
   },
   "dependencies": {
     "@monaco-editor/react": "^4.7.0",

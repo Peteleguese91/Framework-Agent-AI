@@ -301,6 +301,8 @@ export function JarvisCore() {
   });
   const [scan, setScan] = useState(0);
   const workspace = useWorkspaceStore((state) => state.workspace);
+  const workspaceLoading = useWorkspaceStore((state) => state.loading);
+  const workspaceError = useWorkspaceStore((state) => state.error);
   const choose = useWorkspaceStore((state) => state.choose);
   const connection = useModelStore((state) => state.connection);
   const generating = useModelStore((state) => state.generating);
@@ -688,12 +690,17 @@ export function JarvisCore() {
             <strong>{task?.goal ?? "SYSTEM READY"}</strong>
             <span className="hud-matrix-badge">{opLabel} · {String(energyPct).padStart(2, "0")}%</span>
           </div>
-          <p>{task ? `${task.iteration} cycles · ${task.toolCalls.length} tool calls` : "Select a workspace or issue a directive."}</p>
+          <p className={!task && workspaceError ? "hud-error-text" : undefined}>
+            {task
+              ? `${task.iteration} cycles · ${task.toolCalls.length} tool calls`
+              : workspaceError ?? "Select a workspace or issue a directive."}
+          </p>
         </section>
         {!workspace ? (
           <LaunchButton
-            label="INITIALIZE WORKSPACE"
+            label={workspaceLoading ? "INITIALIZING…" : "INITIALIZE WORKSPACE"}
             className="hud-launch-cta"
+            disabled={workspaceLoading}
             onClick={() => void choose()}
           />
         ) : null}

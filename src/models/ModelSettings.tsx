@@ -4,6 +4,16 @@ import { useModelStore } from "./modelStore";
 import { providerSettingsSchema, type ProviderSettings } from "./types";
 import { localRuntimeApi, type LocalRuntimeConfig, type ModelInspection, type RuntimeCapabilities } from "./localRuntime";
 import { LaunchButton } from "../ui/components/LaunchButton";
+import { KiriLogo } from "../ui/components/KiriLogo";
+
+const API_PRESETS: Array<{ label: string; provider: ProviderSettings["provider"]; baseUrl: string }> = [
+  { label: "OpenAI", provider: "openai-compatible", baseUrl: "https://api.openai.com/v1" },
+  { label: "Gemini", provider: "openai-compatible", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai" },
+  { label: "Claude (OpenRouter)", provider: "openai-compatible", baseUrl: "https://openrouter.ai/api/v1" },
+  { label: "Groq", provider: "openai-compatible", baseUrl: "https://api.groq.com/openai/v1" },
+  { label: "Ollama", provider: "ollama", baseUrl: "http://127.0.0.1:11434/v1" },
+  { label: "LM Studio", provider: "lm-studio", baseUrl: "http://127.0.0.1:1234/v1" },
+];
 
 function number(value: string): number { return Number(value); }
 function size(bytes?: number): string { return bytes ? `${(bytes / 1024 ** 3).toFixed(2)} GiB` : "Unknown"; }
@@ -27,9 +37,16 @@ export function ModelSettings() {
   const [validation, setValidation] = useState<string | null>(null);
   const [inspection, setInspection] = useState<ModelInspection | null>(null);
   const [apiKey, setApiKey] = useState("");
+  const [showAdvanced, setShowAdvanced] = useState(false);
   useEffect(() => {
     if (store.settingsOpen) { setDraft(store.settings); setLocal(store.localConfig); setValidation(null); }
   }, [store.settingsOpen, store.settings, store.localConfig]);
+  useEffect(() => {
+    if (!store.settingsOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") store.closeSettings(); };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [store]);
   if (!store.settingsOpen) return null;
 
   const isLocal = draft.provider === "gravityforge-local";
@@ -63,46 +80,69 @@ export function ModelSettings() {
     } catch (error) { setValidation(error instanceof Error ? error.message : String(error)); return false; }
   };
 
-  return <div className="settings-backdrop" role="presentation">
-    <section className="model-settings" role="dialog" aria-modal="true" aria-label="AI Runtime settings">
-      <header><div><span>SETTINGS</span><h2>AI Runtime</h2></div><button onClick={store.closeSettings} aria-label="Close runtime settings">×</button></header>
+  return <div className="settings-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) store.closeSettings(); }}>
+    <section className="model-settings kiri-model-settings" role="dialog" aria-modal="true" aria-label="AI Runtime settings">
+      <header><div className="kcc-title-wrap"><KiriLogo size={24} /><div><span>KIRI // INTELLIGENCE</span><h2>AI Runtime</h2></div></div><button onClick={store.closeSettings} aria-label="Close runtime settings" title="Close (Esc)">×</button></header>
+      <div className="runtime-mode-tabs" role="tablist" aria-label="Runtime mode">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={isLocal}
+          className={isLocal ? "active" : undefined}
+          onClick={() => setDraft((current) => ({ ...current, provider: "gravityforge-local", baseUrl: "http://127.0.0.1/v1", model: "", topK: current.topK ?? 20, repetitionPenalty: current.repetitionPenalty ?? 1.05 }))}
+        >
+          <strong>🖥 Modello Locale</strong>
+          <small>Offline sul tuo PC (GGUF)</small>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={!isLocal}
+          className={!isLocal ? "active" : undefined}
+          onClick={() => setDraft((current) => ({ ...current, provider: isLocal ? "openai-compatible" : current.provider, baseUrl: isLocal ? "https://api.openai.com/v1" : current.baseUrl, model: "" }))}
+        >
+          <strong>☁️ API / Server Esterno</strong>
+          <small>OpenAI, Gemini, Claude, Ollama</small>
+        </button>
+      </div>
       <div className="settings-grid">
-        <label>Provider<select value={draft.provider} onChange={(event) => {
+        {!isLocal ? <label>Provider<select value={draft.provider} onChange={(event) => {
           const provider = event.target.value as ProviderSettings["provider"];
           const defaults: Record<ProviderSettings["provider"], string> = {
             "gravityforge-local": "http://127.0.0.1/v1", ollama: "http://127.0.0.1:11434/v1",
             "lm-studio": "http://127.0.0.1:1234/v1", "openai-compatible": "https://api.openai.com/v1",
           };
           setDraft((current) => ({ ...current, provider, baseUrl: defaults[provider], model: "", topK: provider === "openai-compatible" ? null : current.topK ?? 20, repetitionPenalty: provider === "openai-compatible" ? null : current.repetitionPenalty ?? 1.05, capabilities: { ...current.capabilities, supportsTools: false, supportsStreaming: provider !== "openai-compatible" } }));
-        }}><option value="gravityforge-local">GravityForge Local</option><option value="ollama">Ollama</option><option value="lm-studio">LM Studio</option><option value="openai-compatible">OpenAI Compatible</option></select></label>
+        }}><option value="ollama">Ollama</option><option value="lm-studio">LM Studio</option><option value="openai-compatible">OpenAI Compatible</option></select></label> : null}
+
+        {!isLocal ? <div className="preset-chips wide" aria-label="Quick API presets">
+          <span>Quick presets:</span>
+          {API_PRESETS.map((preset) => (
+            <button key={preset.label} type="button" className={draft.baseUrl === preset.baseUrl ? "active" : undefined} onClick={() => setDraft((current) => ({ ...current, provider: preset.provider, baseUrl: preset.baseUrl, model: "", topK: preset.provider === "openai-compatible" ? null : current.topK ?? 20, repetitionPenalty: preset.provider === "openai-compatible" ? null : current.repetitionPenalty ?? 1.05 }))}>
+              {preset.label}
+            </button>
+          ))}
+        </div> : null}
 
         {isLocal ? <>
           <div className="runtime-summary wide">
-            <strong>GravityForge Local</strong>
+            <strong>Kiri Local</strong>
             <span>Runtime source <b>{store.runtime.runtimeSource ?? store.discovery?.source ?? "Bundled"}</b></span>
             <span>Local Runtime <b>{store.discovery?.llamaCppVersion ?? "Unavailable"}</b></span>
             <span>Runtime health <b>{store.runtime.state === "READY" ? "READY" : store.discovery?.health ?? store.runtime.state}</b></span>
             {(store.discovery?.warnings ?? []).map((warning) => <em key={warning}>{warning}</em>)}
           </div>
-          <label>Runtime State<input readOnly value={store.runtime.state} /></label>
           <label className="wide path-input">Model GGUF<input readOnly value={local.modelPath} placeholder="Select a local .gguf file" /><button type="button" onClick={() => void chooseModel()}>Browse</button></label>
           <label>Backend<select value={local.backend} onChange={(event) => localChange("backend", event.target.value as LocalRuntimeConfig["backend"])}>
             <option value="auto">Auto</option><option value="vulkan">Vulkan</option><option value="cuda">CUDA</option><option value="cpu">CPU</option>
           </select></label>
-          <label>Model size<input readOnly value={size(store.runtime.modelSize)} /></label>
           <label>Context<input type="number" min="1024" max="1048576" value={local.contextLength} onChange={(event) => localChange("contextLength", number(event.target.value))} /></label>
-          <label>GPU Offload<input type="number" min="0" placeholder="Auto" value={local.gpuOffload ?? ""} onChange={(event) => localChange("gpuOffload", event.target.value === "" ? undefined : number(event.target.value))} /></label>
-          <label>CPU Threads<input type="number" min="1" value={local.cpuThreads} onChange={(event) => localChange("cpuThreads", number(event.target.value))} /></label>
-          <label>Parallelism<input type="number" min="1" max="16" value={local.parallelism} onChange={(event) => localChange("parallelism", number(event.target.value))} /></label>
-          <label>Startup timeout ms<input type="number" min="1000" max="600000" value={local.startupTimeoutMs} onChange={(event) => localChange("startupTimeoutMs", number(event.target.value))} /></label>
-          <label className="check wide"><input type="checkbox" checked={local.useCustomRuntime} onChange={(event) => localChange("useCustomRuntime", event.target.checked)} />Use custom llama-server (advanced)</label>
-          {local.useCustomRuntime ? <label className="wide path-input">Custom llama-server<input readOnly value={local.binaryPath ?? ""} placeholder="Select an executable" /><button type="button" onClick={() => void chooseBinary()}>Browse</button></label> : null}
           {store.hardware ? <div className="hardware-summary wide"><strong>Detected hardware</strong><span>{store.hardware.cpu ?? "CPU unknown"}</span><span>{store.hardware.gpu ?? "No GPU detected"}</span><span>{size(store.hardware.ramBytes)} RAM · {store.hardware.architecture}</span></div> : null}
           {inspection ? <div className="model-inspection wide"><strong>Model compatibility estimate</strong><span>GGUF v{inspection.ggufVersion} · {size(inspection.sizeBytes)}</span><span>Estimated RAM: {size(inspection.estimatedRamBytes)}</span><span>{inspection.recommendation}</span><em>{inspection.warnings.join(" · ")}</em></div> : null}
           <CapabilityRows capabilities={store.runtime.capabilities} />
         </> : <>
           <label className="wide">Provider URL<input type="url" value={draft.baseUrl} onChange={(event) => change("baseUrl", event.target.value)} /></label>
-          {draft.provider === "openai-compatible" ? <label className="wide">API Key<input type="password" autoComplete="off" value={apiKey} onChange={(event) => setApiKey(event.target.value)} /></label> : null}
+          {draft.provider === "openai-compatible" ? <label className="wide">API Key<input type="password" autoComplete="off" placeholder="sk-... / AIza... (incolla la tua chiave API)" value={apiKey} onChange={(event) => setApiKey(event.target.value)} /></label> : null}
           <label className="wide">Model<select value={draft.model} onChange={(event) => change("model", event.target.value)}><option value="">Select a model</option>{(store.models ?? []).map((model) => <option key={model.id} value={model.id}>{model.id}</option>)}</select></label>
           <div className="capability-grid wide" aria-label="Provider capabilities">
             <span>Agent Mode <b className={store.settings.capabilities.supportsTools ? "pass" : "fail"}>{store.settings.capabilities.supportsTools ? "AGENTIC" : "NON-AGENTIC / UNAVAILABLE"}</b></span>
@@ -110,8 +150,24 @@ export function ModelSettings() {
           </div>
         </>}
 
-        <label>Temperature<input type="number" step="0.1" min="0" max="2" value={draft.temperature} onChange={(event) => change("temperature", number(event.target.value))} /></label>
-        <label>Max output tokens<input type="number" min="1" value={draft.maxOutputTokens} onChange={(event) => change("maxOutputTokens", number(event.target.value))} /></label>
+        <button type="button" className="voice-advanced-toggle wide" onClick={() => setShowAdvanced((v) => !v)}>
+          {showAdvanced ? "▾ Nascondi parametri avanzati" : "▸ Parametri avanzati (Temperature, Tokens, Threads)"}
+        </button>
+
+        {showAdvanced ? <>
+          {isLocal ? <>
+            <label>Runtime State<input readOnly value={store.runtime.state} /></label>
+            <label>Model size<input readOnly value={size(store.runtime.modelSize)} /></label>
+            <label>GPU Offload<input type="number" min="0" placeholder="Auto" value={local.gpuOffload ?? ""} onChange={(event) => localChange("gpuOffload", event.target.value === "" ? undefined : number(event.target.value))} /></label>
+            <label>CPU Threads<input type="number" min="1" value={local.cpuThreads} onChange={(event) => localChange("cpuThreads", number(event.target.value))} /></label>
+            <label>Parallelism<input type="number" min="1" max="16" value={local.parallelism} onChange={(event) => localChange("parallelism", number(event.target.value))} /></label>
+            <label>Startup timeout ms<input type="number" min="1000" max="600000" value={local.startupTimeoutMs} onChange={(event) => localChange("startupTimeoutMs", number(event.target.value))} /></label>
+            <label className="check wide"><input type="checkbox" checked={local.useCustomRuntime} onChange={(event) => localChange("useCustomRuntime", event.target.checked)} />Use custom llama-server (advanced)</label>
+            {local.useCustomRuntime ? <label className="wide path-input">Custom llama-server<input readOnly value={local.binaryPath ?? ""} placeholder="Select an executable" /><button type="button" onClick={() => void chooseBinary()}>Browse</button></label> : null}
+          </> : null}
+          <label>Temperature<input type="number" step="0.1" min="0" max="2" value={draft.temperature} onChange={(event) => change("temperature", number(event.target.value))} /></label>
+          <label>Max output tokens<input type="number" min="1" value={draft.maxOutputTokens} onChange={(event) => change("maxOutputTokens", number(event.target.value))} /></label>
+        </> : null}
       </div>
       {!isLocal && (store.remoteEndpoint || (() => { try { return !["localhost", "127.0.0.1", "::1"].includes(new URL(draft.baseUrl).hostname); } catch { return false; } })()) ? <p className="remote-warning">Remote endpoint: prompts and tool definitions leave this device.</p> : null}
       {validation || store.error || store.runtime.error ? <p className="settings-error">{validation ?? store.error ?? store.runtime.error}</p> : null}
