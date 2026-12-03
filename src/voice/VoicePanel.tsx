@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useComputerStore } from "../computer/computerStore";
 import { useVoiceStore } from "./voiceStore";
 import { LaunchButton } from "../ui/components/LaunchButton";
@@ -24,7 +24,7 @@ export function VoicePanel() {
     {settingsOpen ? <VoiceSettings /> : null}
     {active ? <div className="voice-actions">
       <button className="push-to-talk" disabled={!voice.settings.sttEnabled || (voice.busy && voice.status.phase !== "LISTENING")} onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); void voice.beginPushToTalk(); }} onPointerUp={() => void voice.endPushToTalk()} onPointerCancel={() => void voice.endPushToTalk()}>Hold to Talk</button>
-      <button type="button" className={voice.settings.handsFree ? "hands-free-btn active" : "hands-free-btn"} disabled={!voice.settings.sttEnabled} onClick={() => void voice.setHandsFree(!voice.settings.handsFree)} title="Continuous hands-free voice loop">{voice.settings.handsFree ? "Hands-Free ON" : "Hands-Free"}</button>
+      <button type="button" className={(voice.settings as { handsFree?: boolean }).handsFree ? "hands-free-btn active" : "hands-free-btn"} disabled={!voice.settings.sttEnabled} onClick={() => void voice.updateSettings({ handsFree: !(voice.settings as { handsFree?: boolean }).handsFree } as never)} title="Continuous hands-free voice loop">{(voice.settings as { handsFree?: boolean }).handsFree ? "Hands-Free ON" : "Hands-Free"}</button>
       {voice.status.phase === "SPEAKING" ? <button onClick={() => void voice.interruptSpeech()}>Stop speech</button> : null}
       <button className="danger-button" onClick={() => void voice.stopAgent()}>Stop all</button><button onClick={() => void voice.disable()}>Off</button>
     </div> : <>
@@ -52,6 +52,24 @@ function VoiceSettings() {
   const { settings, devices, hardware, updateSettings } = useVoiceStore();
   const testMicrophone = useVoiceStore((state) => state.testMicrophone); const testVoiceOutput = useVoiceStore((state) => state.testVoiceOutput); const captureIntegrityTest = useVoiceStore((state) => state.captureIntegrityTest); const selfTest = useVoiceStore((state) => state.selfTest); const busy = useVoiceStore((state) => state.busy);
   const [advanced, setAdvanced] = useState(false); const [showTech, setShowTech] = useState(false); const [playBack, setPlayBack] = useState(true);
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>(() =>
+    typeof window !== "undefined" && "speechSynthesis" in window ? window.speechSynthesis.getVoices() : [],
+  );
+
+  useEffect(() => {
+    if (devices.length === 0) {
+      void useVoiceStore.getState().refreshDevices();
+    }
+  }, [devices.length]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    const sync = () => setVoices(window.speechSynthesis.getVoices());
+    sync();
+    window.speechSynthesis.addEventListener("voiceschanged", sync);
+    return () => window.speechSynthesis.removeEventListener("voiceschanged", sync);
+  }, []);
+
   const inputs = devices.filter((device) => device.kind === "input" && (advanced || device.category === "Microphone"));
   const modelName = settings.sttModelPath.split("/").at(-1) || "Not configured"; const estimatedMemory = modelName.includes("medium") ? "~2.0 GiB measured" : modelName.includes("small") ? "~752 MiB measured" : modelName.includes("base") ? "~285 MiB measured" : "Unknown";
   return <div className="voice-settings">
@@ -60,11 +78,12 @@ function VoiceSettings() {
         <strong>Compatibilità PC</strong>
         <span>{hardware?.tier === "GREEN" ? "🟢 Locale Completo" : hardware?.tier === "RED" ? "🔴 Solo Leggero / Cloud" : "🟡 Modalità Leggera"}</span>
       </div>
-      <small>{hardware ? `${hardware.totalMemoryGib.toFixed(1)} GiB RAM (${(hardware.availableMemoryGib ?? 0).toFixed(1)} GiB liberi) · ${hardware.cpuThreads} thread · ${hardware.supportedGpu ? "GPU Voce" : "CPU"}` : "Rilevamento hardware…"}</small>
+      <small>{hardware ? `${(hardware.totalMemoryGib ?? 0).toFixed(1)} GiB RAM (${(hardware.availableMemoryGib ?? 0).toFixed(1)} GiB liberi) · ${hardware.cpuThreads ?? 4} thread · ${hardware.supportedGpu ? "GPU Voce" : "CPU"}` : "Rilevamento hardware…"}</small>
       {hardware?.advisory ? <small>{hardware.advisory}</small> : null}
     </div>
 
     <label>Lingua<select value={settings.language} onChange={(e) => updateSettings({ language: e.target.value as "auto" | "it" | "en" })}><option value="auto">Auto</option><option value="it">Italiano</option><option value="en">English</option></select></label>
+    <label>Tipo di voce<select value={settings.ttsVoice} onChange={(e) => updateSettings({ ttsVoice: e.target.value })}><option value="">Automatica (Nova / migliore)</option><optgroup label="Voci Neurali (OpenAI)"><option value="nova">Nova (femminile, calda)</option><option value="shimmer">Shimmer (femminile, chiara)</option><option value="alloy">Alloy (neutra, equilibrata)</option><option value="echo">Echo (maschile, morbida)</option><option value="fable">Fable (espressiva)</option><option value="onyx">Onyx (maschile, profonda)</option></optgroup><optgroup label="Voci di Sistema">{voices.map((v) => <option key={v.name} value={v.name}>{v.name} ({v.lang})</option>)}</optgroup></select></label>
     <label>Microfono<select value={settings.inputDevice} onChange={(e) => updateSettings({ inputDevice: e.target.value })}>{inputs.map((d) => <option key={d.id} value={d.id}>{d.name}{d.isDefault ? " (default)" : ""}{!d.available ? " — non disponibile" : ""}</option>)}</select></label>
     <label>Altoparlante<select value={settings.outputDevice} onChange={(e) => updateSettings({ outputDevice: e.target.value })}>{devices.filter((d) => d.kind === "output").map((d) => <option key={d.id} value={d.id}>{d.name}{d.isDefault ? " (default)" : ""}</option>)}</select></label>
 

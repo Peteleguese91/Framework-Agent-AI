@@ -1,5 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
+import { isDesktopRuntime } from "../platform/runtime";
 import { sqliteClient, type ProviderProfile } from "../storage";
 import { modelApi } from "./modelApi";
 import {
@@ -155,8 +156,24 @@ function appendDelta(state: ModelState, requestId: string, content: string): Par
   return { messages, activeRequestId: requestId };
 }
 
+const BROWSER_DEFAULT_SETTINGS: ProviderSettings = !isDesktopRuntime()
+  ? {
+      ...DEFAULT_SETTINGS,
+      provider: "openai-compatible",
+      baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai/",
+      model: "gemini-2.0-flash",
+    }
+  : DEFAULT_SETTINGS;
+
+const toBrowserModels = (ids: string[]): ModelInfo[] =>
+  Array.from(new Set(ids)).map((id) => ({ id, name: id }));
+
 export const useModelStore = create<ModelState>((set, get) => ({
-  settings: DEFAULT_SETTINGS, models: [], connection: "disconnected", settingsOpen: false, remoteEndpoint: false,
+  settings: BROWSER_DEFAULT_SETTINGS,
+  models: !isDesktopRuntime() ? toBrowserModels(["gemini-2.0-flash", "gemini-1.5-flash", "gpt-4o-mini"]) : [],
+  connection: !isDesktopRuntime() ? "connected" : "disconnected",
+  settingsOpen: false,
+  remoteEndpoint: !isDesktopRuntime(),
   localConfig: DEFAULT_LOCAL_CONFIG, runtime: STOPPED_RUNTIME, hardware: null, discovery: null,
   messages: [], usage: null, activeRequestId: null, generating: false, error: null,
   initialize: async () => {
@@ -218,9 +235,24 @@ export const useModelStore = create<ModelState>((set, get) => ({
   saveSettings: async (candidate, apiKey) => {
     settingsEpoch += 1;
     const settings = providerSettingsSchema.parse(candidate);
-    if (settings.provider === "openai-compatible") await modelApi.setApiKey(apiKey);
+    if (settings.provider === "openai-compatible" && isDesktopRuntime()) await modelApi.setApiKey(apiKey);
+    if (!isDesktopRuntime() && apiKey !== undefined && typeof localStorage !== "undefined") {
+      if (apiKey.trim()) localStorage.setItem("kiri.browserApiKey", apiKey.trim());
+      else localStorage.removeItem("kiri.browserApiKey");
+    }
     await enqueuePersist(() => persistSettings(settings, apiKey));
-    set({ settings, models: [], connection: "disconnected", remoteEndpoint: settings.provider !== "gravityforge-local" && isRemoteEndpoint(settings.baseUrl), error: null });
+    const activeModel = settings.model?.trim() || "gpt-4o-mini";
+    const nextSettings = !isDesktopRuntime() ? { ...settings, model: activeModel } : settings;
+    const browserModels = !isDesktopRuntime()
+      ? toBrowserModels([activeModel, "gemini-2.0-flash", "gemini-1.5-flash", "gpt-4o-mini"])
+      : [];
+    set({
+      settings: nextSettings,
+      models: browserModels,
+      connection: !isDesktopRuntime() ? "connected" : "disconnected",
+      remoteEndpoint: nextSettings.provider !== "gravityforge-local" && isRemoteEndpoint(nextSettings.baseUrl),
+      error: null,
+    });
   },
   saveLocalConfig: (config) => {
     localConfigEpoch += 1;
@@ -317,6 +349,66 @@ export const useModelStore = create<ModelState>((set, get) => ({
     const history = [...get().messages, user];
     set({ messages: [...history, assistant], generating: true, activeRequestId: null, usage: null, error: null });
     try {
+      if (!isDesktopRuntime()) {
+        const s = get().settings;
+        const base = (s.baseUrl || "https://api.openai.com/v1").replace(/\/+$/, "");
+        const apiKey = typeof localStorage !== "undefined" ? localStorage.getItem("kiri.browserApiKey") : null;
+        let reply = "";
+        if (base.includes("generativelanguage.googleapis.com") || (apiKey ?? "").startsWith("AQ.")) {
+          const modelId = (s.model || "gemini-2.0-flash").replace(/^models\//, "");
+          const endpoint = (apiKey ?? "").startsWith("AQ.")
+            ? `https://aiplatform.googleapis.com/v1/publishers/google/models/${modelId}:generateContent?key=${encodeURIComponent(apiKey ?? "")}`
+            : `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${encodeURIComponent(apiKey ?? "")}`;
+          const res = await fetch(
+            endpoint,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                contents: history.map((m) => ({
+                  role: m.role === "assistant" ? "model" : "user",
+                  parts: [{ text: typeof m.content === "string" ? m.content : "" }],
+                })),
+              }),
+            },
+          );
+          if (!res.ok) {
+            const errText = await res.text().catch(() => "");
+            throw new Error(`Gemini API ${res.status}: ${errText || res.statusText}`);
+          }
+          const json = (await res.json()) as {
+            candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+          };
+          reply = json.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+        } else {
+          const res = await fetch(`${base}/chat/completions`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
+            },
+            body: JSON.stringify({
+              model: s.model,
+              messages: history.map((m) => ({
+                role: m.role,
+                content: typeof m.content === "string" ? m.content : "",
+              })),
+            }),
+          });
+          if (!res.ok) {
+            const errText = await res.text().catch(() => "");
+            throw new Error(`API ${res.status}: ${errText || res.statusText}`);
+          }
+          const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
+          reply = json.choices?.[0]?.message?.content ?? "";
+        }
+        set((state) => ({
+          messages: state.messages.map((m) => (m.id === assistant.id ? { ...m, content: reply } : m)),
+          generating: false,
+          activeRequestId: null,
+        }));
+        return;
+      }
       const provider = providerRegistry.get(get().settings.provider);
       const tools = provider.supportsTools(get().settings) ? [SQUARE_NUMBER_TOOL] : [];
       const options = { messages: history.map(toApiMessage), tools, toolChoice: tools.length ? "auto" as const : undefined };

@@ -5,6 +5,7 @@ import { workspaceApi } from "../project/workspaceApi";
 import { sqliteClient } from "../storage";
 import { useUiStore } from "../ui/state/uiStore";
 import { useEditorStore } from "./editorStore";
+import { useMiniKiriStore } from "../ui/state/miniKiriStore";
 import { JarvisCore } from "../ui/components/JarvisCore";
 
 type PromptMode = "commands" | "files" | null;
@@ -37,7 +38,10 @@ export function EditorSurface() {
   const [autosave, setAutosave] = useState(false);
   const restoredRef = useRef(false);
   const autosaveDirtyRef = useRef(false);
-  const active = tabs.find((t) => t.path === activePath) ?? null;
+    const active = tabs.find((t) => t.path === activePath) ?? null;
+  useEffect(() => {
+    useMiniKiriStore.getState().setActive(Boolean(active));
+  }, [active]);
 
   useEffect(() => {
     let cancelled = false;
@@ -149,6 +153,99 @@ export function EditorSurface() {
       keybindings: [monaco.KeyMod.Shift | monaco.KeyMod.Alt | monaco.KeyCode.KeyF],
       run: () => editor.getAction("editor.action.formatDocument")?.run(),
     });
+    let debounceTimer: number | undefined;
+
+    const syncMiniKiriSelection = () => {
+      const sel = editor.getSelection();
+      const model = editor.getModel();
+      const domRect = editor.getDomNode()?.getBoundingClientRect();
+      if (!sel || !model || !domRect || sel.isEmpty()) {
+        useMiniKiriStore.getState().setIdle();
+        return;
+      }
+      const selectedCode = model.getValueInRange(sel);
+      if (!selectedCode.trim()) {
+        useMiniKiriStore.getState().setIdle();
+        return;
+      }
+      const startCoords = editor.getScrolledVisiblePosition(sel.getStartPosition());
+      const endCoords = editor.getScrolledVisiblePosition(sel.getEndPosition());
+      if (!startCoords || !endCoords) {
+        useMiniKiriStore.getState().setIdle();
+        return;
+      }
+      const top = domRect.top + Math.min(startCoords.top, endCoords.top);
+      const bottom = domRect.top + Math.max(startCoords.top + startCoords.height, endCoords.top + endCoords.height);
+      const left = domRect.left + Math.min(startCoords.left, endCoords.left);
+      const right = domRect.left + Math.max(startCoords.left, endCoords.left);
+
+      if (bottom < domRect.top || top > domRect.bottom) {
+        useMiniKiriStore.getState().setIdle();
+        return;
+      }
+
+      const clampedTop = Math.max(domRect.top, top);
+      const clampedBottom = Math.min(domRect.bottom, bottom);
+      const height = Math.max(18, clampedBottom - clampedTop);
+      const width = Math.max(24, Math.abs(right - left));
+
+      useMiniKiriStore.getState().setScanning(
+        { top: clampedTop, left, width, height },
+        selectedCode,
+      );
+    };
+
+    const selDisposable = editor.onDidChangeCursorSelection(() => {
+      const sel = editor.getSelection();
+      const model = editor.getModel();
+      if (!sel || !model || sel.isEmpty()) {
+        if (useEditorStore.getState().selection !== null) {
+          useEditorStore.getState().setSelection(null);
+        }
+        window.clearTimeout(debounceTimer);
+        useMiniKiriStore.getState().setIdle();
+        return;
+      }
+      const text = model.getValueInRange(sel).trim();
+      if (!text) {
+        if (useEditorStore.getState().selection !== null) {
+          useEditorStore.getState().setSelection(null);
+        }
+        window.clearTimeout(debounceTimer);
+        useMiniKiriStore.getState().setIdle();
+        return;
+      }
+      const endPos = sel.getEndPosition();
+      const coords = editor.getScrolledVisiblePosition(endPos);
+      const domRect = editor.getDomNode()?.getBoundingClientRect();
+      if (coords && domRect) {
+        const activeFile = useEditorStore.getState().activePath ?? "";
+        useEditorStore.getState().setSelection({
+          path: activeFile,
+          startLine: sel.startLineNumber,
+          endLine: sel.endLineNumber,
+          text,
+          top: domRect.top + coords.top,
+          left: domRect.left + coords.left,
+          lines: sel.endLineNumber - sel.startLineNumber + 1,
+        });
+      }
+      window.clearTimeout(debounceTimer);
+      debounceTimer = window.setTimeout(syncMiniKiriSelection, 100);
+    });
+
+    const scrollDisposable = editor.onDidScrollChange(() => {
+      if (useMiniKiriStore.getState().mode === "scanning") {
+        syncMiniKiriSelection();
+      }
+    });
+
+    const disposeListener = editor.onDidDispose(() => {
+      window.clearTimeout(debounceTimer);
+      selDisposable.dispose();
+      scrollDisposable.dispose();
+      disposeListener.dispose();
+    });
   };
   const requestClose = (path: string) => {
     if (!close(path)) setClosePath(path);
@@ -215,7 +312,13 @@ export function EditorSurface() {
                 modified={active.content}
                 language={active.language}
                 theme="vs-dark"
-                options={{ readOnly: true, renderSideBySide: true, minimap: { enabled: true } }}
+                options={{
+                  readOnly: true,
+                  renderSideBySide: true,
+                  minimap: { enabled: false },
+                  overviewRulerLanes: 0,
+                  scrollbar: { vertical: "hidden", verticalScrollbarSize: 0 },
+                }}
               />
             ) : (
               <Editor
@@ -227,7 +330,9 @@ export function EditorSurface() {
                 onMount={mount}
                 options={{
                   readOnly: active.readOnly,
-                  minimap: { enabled: true },
+                  minimap: { enabled: false },
+                  overviewRulerLanes: 0,
+                  scrollbar: { vertical: "hidden", verticalScrollbarSize: 0 },
                   automaticLayout: true,
                   wordWrap: "off",
                   formatOnPaste: false,

@@ -17,11 +17,23 @@ export interface EditorTab {
   conflict: boolean;
 }
 
+export interface EditorSelection {
+  path: string;
+  startLine: number;
+  endLine: number;
+  text: string;
+  top: number;
+  left: number;
+  lines: number;
+}
+
 interface State {
   tabs: EditorTab[];
   activePath: string | null;
   diffPath: string | null;
   error: string | null;
+  selection: EditorSelection | null;
+  setSelection: (selection: EditorSelection | null) => void;
   open: (path: string) => Promise<void>;
   activate: (path: string) => void;
   change: (path: string, content: string) => void;
@@ -55,6 +67,8 @@ export const useEditorStore = create<State>((set, get) => ({
   activePath: null,
   diffPath: null,
   error: null,
+  selection: null,
+  setSelection: (selection) => set({ selection }),
   open: async (path) => {
     const existing = get().tabs.find((t) => t.path === path);
     if (existing) {
@@ -178,3 +192,11 @@ export const useEditorStore = create<State>((set, get) => ({
     }
   },
 }));
+
+export function formatSelectionContext(selection: unknown): string {
+  if (!selection || typeof selection !== "string") {
+    return "";
+  }
+  const trimmed = selection.trim();
+  return trimmed ? `\n\nSelection:\n\`\`\`\n${trimmed}\n\`\`\`` : "";
+}
