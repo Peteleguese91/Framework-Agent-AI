@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { useWorkspaceStore } from "../../project/workspaceStore";
 import { acceptFile, getFileDiff, listChanges, revertFile, type FileDiff, type WorkspaceChange } from ".";
 
@@ -7,6 +8,20 @@ export function DiffReviewPanel() {
   const [changes, setChanges] = useState<WorkspaceChange[]>([]);
   const [selected, setSelected] = useState<FileDiff | null>(null);
   const [error, setError] = useState("");
+  const [pushing, setPushing] = useState(false);
+  const [pushMsg, setPushMsg] = useState("");
+  const push = async () => {
+    if (!workspace) { setError("Apri prima un progetto per fare push."); return; }
+    setError(""); setPushMsg(""); setPushing(true);
+    try {
+      await invoke("terminal_exec", { command: "git push", cwd: workspace.root });
+      setPushMsg("Push completato!");
+    } catch (reason: unknown) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setPushing(false);
+    }
+  };
   const refresh = async () => { if (!workspace) return; setChanges(await listChanges(workspace.root)); };
   // refresh is intentionally rebound to the active workspace root.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -25,7 +40,8 @@ export function DiffReviewPanel() {
     setSelected(null); await refresh();
   };
   return <div className="changes-panel" aria-label="Diff review">
-    <aside className="changes-list"><header><strong>DIFF REVIEW</strong><button onClick={() => void refresh()}>Refresh</button></header>
+    <aside className="changes-list"><header><strong>DIFF REVIEW</strong><div style={{ display: "flex", gap: 6 }}><button onClick={() => void refresh()}>Refresh</button><button onClick={() => void push()} disabled={pushing}>{pushing ? "Pushing…" : "Push"}</button></div></header>
+      {pushMsg ? <p style={{ color: "#4ade80", fontSize: 12, padding: "4px 8px" }}>{pushMsg}</p> : null}
       {changes.map((change) => <button className="change-file" key={change.path} onClick={() => void choose(change.path)}>{change.status} {change.path}</button>)}
       {error ? <p role="alert">{error}</p> : null}
     </aside>
