@@ -4,7 +4,7 @@ Status: **IMPLEMENTED** (Linux/KDE Wayland real tests completed; certification w
 
 ## Baseline audit
 
-GravityForge already has the correct control boundary: native model `tool_calls` are validated by `ToolRegistry`, classified by risk, optionally approved by `ApprovalManager`, executed by a bounded handler, returned as observations, and evaluated by `CompletionGuard`. Pause prevents new tools from starting and Stop cancels the model turn and rejects pending approvals. Filesystem and terminal tools already reject arbitrary unvalidated shapes; terminal execution uses executable plus argument arrays.
+Kiri already has the correct control boundary: native model `tool_calls` are validated by `ToolRegistry`, classified by risk, optionally approved by `ApprovalManager`, executed by a bounded handler, returned as observations, and evaluated by `CompletionGuard`. Pause prevents new tools from starting and Stop cancels the model turn and rejects pending approvals. Filesystem and terminal tools already reject arbitrary unvalidated shapes; terminal execution uses executable plus argument arrays.
 
 The missing pieces are a dedicated native `ComputerController`, session-scoped user consent, desktop-specific completion evidence, a computer-step limit, audit records with redaction, and visible UI state.
 

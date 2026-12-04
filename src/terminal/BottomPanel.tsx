@@ -11,10 +11,10 @@ import { useGitStore } from "../git/gitStore";
 import { DiffReviewPanel } from "../modules/diff/DiffReviewPanel";
 import { useUiStore } from "../ui/state/uiStore";
 
-const SHELL_KEY = "gravityforge.terminal.shell";
-const FONT_SIZE_KEY = "gravityforge.terminal.fontSize";
-const SCROLLBACK_KEY = "gravityforge.terminal.scrollback";
-const CURSOR_STYLE_KEY = "gravityforge.terminal.cursorStyle";
+const SHELL_KEY = "kiri.terminal.shell";
+const FONT_SIZE_KEY = "kiri.terminal.fontSize";
+const SCROLLBACK_KEY = "kiri.terminal.scrollback";
+const CURSOR_STYLE_KEY = "kiri.terminal.cursorStyle";
 
 function clampNumber(raw: unknown, fallback: number, min: number, max: number): number {
   const value = typeof raw === "number"

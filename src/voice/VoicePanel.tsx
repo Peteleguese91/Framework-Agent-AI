@@ -28,7 +28,7 @@ export function VoicePanel() {
       {voice.status.phase === "SPEAKING" ? <button onClick={() => void voice.interruptSpeech()}>Stop speech</button> : null}
       <button className="danger-button" onClick={() => void voice.stopAgent()}>Stop all</button><button onClick={() => void voice.disable()}>Off</button>
     </div> : <>
-      <LaunchButton label="Voice Features: OFF — Enable" icon="mic" className="voice-enable gf-launch-compact" disabled={voice.busy} onClick={handleEnable} />
+      <LaunchButton label="Voice Features: OFF — Enable" icon="mic" className="gf-launch-compact" disabled={voice.busy} onClick={handleEnable} />
       {guardPrompt ? (
         <div className="voice-guard-banner" role="alert">
           <strong>Attenzione risorse ({hwTier ?? "RED"})</strong>

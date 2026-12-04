@@ -84,7 +84,7 @@ export const useTerminalStore = create<TerminalState>((set, get) => ({
   create: async (workspaceRoot) => {
     try {
       await get().initialize();
-      const savedShell = await sqliteClient.getSetting<string>("gravityforge.terminal.shell");
+      const savedShell = await sqliteClient.getSetting<string>("kiri.terminal.shell");
       const shell = typeof savedShell === "string" && savedShell.trim().length > 0 ? savedShell : undefined;
       const terminal = await terminalApi.create(workspaceRoot, shell);
       set((state) => ({

@@ -27,7 +27,7 @@ export function createMockMcpRouter(options = {}) {
   const defaultSlowMs = Number.isFinite(options.slowMs) ? options.slowMs : 150;
   const defaultFailMode = options.failMode === "rpc" ? "rpc" : "tool";
   const serverInfo = {
-    name: options.name ?? "gravityforge-mock-mcp",
+    name: options.name ?? "kiri-mock-mcp",
     version: options.version ?? "1.0.0",
   };
 
@@ -178,9 +178,9 @@ export function createMockMcpRouter(options = {}) {
         uri: "mock://readme",
         name: "Mock Readme",
         mimeType: "text/plain",
-        description: "Built-in GravityForge mock MCP resource",
+        description: "Built-in Kiri mock MCP resource",
       },
-      () => "GravityForge Mock MCP Resource"
+      () => "Kiri Mock MCP Resource"
     );
   }
 
@@ -415,7 +415,7 @@ export async function startMockMcpServer(options = {}) {
       if (req.method === "GET" && url.pathname === "/health") {
         writeJson(res, 200, {
           status: "ok",
-          server: "gravityforge-mock-mcp",
+          server: "kiri-mock-mcp",
           transport: "http",
         });
         return;

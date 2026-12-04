@@ -224,7 +224,7 @@ export function createVoiceBrowserCommands() {
       const raw = args && typeof args.promptText === "string" ? args.promptText.trim() : "";
       return {
         implemented: true,
-        promptText: raw || "GravityForge voice latency benchmark.",
+        promptText: raw || "Kiri voice latency benchmark.",
         sttLatencyMs: 42,
         ttsFirstAudioMs: 35,
         totalLatencyMs: 95,
@@ -362,7 +362,7 @@ export function createVoiceNodeMocks(overrides = {}) {
       const raw = typeof args?.promptText === "string" ? args.promptText.trim() : "";
       return {
         implemented: true,
-        promptText: raw || "GravityForge voice latency benchmark.",
+        promptText: raw || "Kiri voice latency benchmark.",
         sttLatencyMs: 42,
         ttsFirstAudioMs: 35,
         totalLatencyMs: 95,

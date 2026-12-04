@@ -425,7 +425,7 @@ fn temp_wav(label: &str) -> PathBuf {
         .unwrap_or_default()
         .as_nanos();
     std::env::temp_dir().join(format!(
-        "gravityforge-{label}-{}-{stamp}.wav",
+        "kiri-{label}-{}-{stamp}.wav",
         std::process::id()
     ))
 }
@@ -1391,7 +1391,7 @@ async fn transcribe(
             (vad_path.as_path(), "vad.wav"),
         ] {
             let destination =
-                directory.join(format!("gravityforge-stt-{capture_session_id}-{name}"));
+                directory.join(format!("kiri-stt-{capture_session_id}-{name}"));
             fs::copy(source, &destination)
                 .map_err(|e| VoiceError::new(VoiceErrorCode::SttFailed, e.to_string()))?;
             diagnostic_files.push(destination.to_string_lossy().into_owned());
@@ -1758,7 +1758,7 @@ pub async fn voice_benchmark(
 ) -> Result<VoiceBenchmarkResult, VoiceError> {
     let prompt = prompt_text
         .filter(|value| !value.trim().is_empty())
-        .unwrap_or_else(|| "GravityForge voice latency benchmark.".into());
+        .unwrap_or_else(|| "Kiri voice latency benchmark.".into());
     let total_started = Instant::now();
     let synthesis_started = Instant::now();
     let path = temp_wav("voice-benchmark");

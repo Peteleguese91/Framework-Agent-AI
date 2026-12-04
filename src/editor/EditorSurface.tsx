@@ -4,16 +4,31 @@ import { useWorkspaceStore } from "../project/workspaceStore";
 import { workspaceApi } from "../project/workspaceApi";
 import { sqliteClient } from "../storage";
 import { useUiStore } from "../ui/state/uiStore";
+import { ThemeSwitch } from "../ui/components/ThemeSwitch";
 import { useEditorStore } from "./editorStore";
 import { useMiniKiriStore } from "../ui/state/miniKiriStore";
 import { JarvisCore } from "../ui/components/JarvisCore";
 
 type PromptMode = "commands" | "files" | null;
-const EDITOR_STATE_KEY = "gravityforge.editor";
-const AUTOSAVE_KEY = "gravityforge.autosave";
+const EDITOR_STATE_KEY = "kiri.editor";
+const AUTOSAVE_KEY = "kiri.autosave";
 let mountedEditor: Parameters<OnMount>[0] | null = null;
 
 export function EditorSurface() {
+  const [codeTheme, setCodeTheme] = useState<"vs-dark" | "vs-light">(() => {
+    try {
+      return localStorage.getItem("kiri-editor-theme") === "vs-light" ? "vs-light" : "vs-dark";
+    } catch {
+      return "vs-dark";
+    }
+  });
+  const toggleCodeTheme = () => {
+    setCodeTheme((prev) => {
+      const next = prev === "vs-dark" ? "vs-light" : "vs-dark";
+      try { localStorage.setItem("kiri-editor-theme", next); } catch { /* ignore */ }
+      return next;
+    });
+  };
   const workspace = useWorkspaceStore((s) => s.workspace);
   const choose = useWorkspaceStore((s) => s.choose);
   const toggleBottom = useUiStore((s) => s.toggleBottomPanel);
@@ -148,7 +163,7 @@ export function EditorSurface() {
   const mount: OnMount = (editor, monaco) => {
     mountedEditor = editor;
     editor.addAction({
-      id: "gravityforge.format",
+      id: "kiri.format",
       label: "Format Document",
       keybindings: [monaco.KeyMod.Shift | monaco.KeyMod.Alt | monaco.KeyCode.KeyF],
       run: () => editor.getAction("editor.action.formatDocument")?.run(),
@@ -278,6 +293,13 @@ export function EditorSurface() {
           <div className="editor-tab active">{workspace ? "Project Map" : "Welcome"}</div>
         )}
         <div className="editor-actions">
+          <ThemeSwitch
+            isDark={codeTheme === "vs-dark"}
+            onToggle={toggleCodeTheme}
+            size={9}
+            ariaLabel={codeTheme === "vs-dark" ? "Tema editor chiaro" : "Tema editor scuro"}
+            title={codeTheme === "vs-dark" ? "Passa editor codice a tema chiaro" : "Passa editor codice a tema scuro"}
+          />
           <select
             aria-label="Autosave"
             value={autosave ? "delay" : "off"}
@@ -311,7 +333,7 @@ export function EditorSurface() {
                 original={active.originalContent}
                 modified={active.content}
                 language={active.language}
-                theme="vs-dark"
+                theme={codeTheme}
                 options={{
                   readOnly: true,
                   renderSideBySide: true,
@@ -325,7 +347,7 @@ export function EditorSurface() {
                 path={`file:///${active.path}`}
                 value={active.content}
                 language={active.language}
-                theme="vs-dark"
+                theme={codeTheme}
                 onChange={(value) => change(active.path, value ?? "")}
                 onMount={mount}
                 options={{

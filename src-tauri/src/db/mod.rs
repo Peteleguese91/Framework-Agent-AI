@@ -543,7 +543,7 @@ impl DbState {
         let app_data = app.path().app_data_dir().map_err(|err| {
             DbError::InvalidInput(format!("Unable to resolve app_data_dir: {err}"))
         })?;
-        Self::open_at(app_data.join("gravityforge.db"))
+        Self::open_at(app_data.join("kiri.db"))
     }
 
     fn lock_conn(&self) -> Result<MutexGuard<'_, Connection>, DbError> {
@@ -1684,7 +1684,7 @@ mod tests {
 
     fn open_temp_db() -> (tempfile::TempDir, PathBuf, DbState) {
         let dir = tempdir().expect("create tempdir");
-        let db_path = dir.path().join("nested/gravityforge.db");
+        let db_path = dir.path().join("nested/kiri.db");
         let state = DbState::open_at(&db_path).expect("open_at");
         (dir, db_path, state)
     }

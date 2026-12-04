@@ -308,7 +308,7 @@ fn resolve_provider_config(
     config: &ProviderConfig,
     local_runtime: &LocalRuntimeManager,
 ) -> Result<ProviderConfig, ModelError> {
-    if config.provider != "gravityforge-local" {
+    if config.provider != "kiri-local" {
         return Ok(config.clone());
     }
     let (base_url, model) = local_runtime
@@ -934,7 +934,7 @@ pub async fn model_probe_capabilities(
     let tool = json!({
         "type": "function",
         "function": {
-            "name": "gravityforge_capability_probe",
+            "name": "kiri_capability_probe",
             "description": "Return the supplied value using this tool.",
             "parameters": {"type":"object","properties":{"value":{"type":"integer"}},"required":["value"],"additionalProperties":false}
         }
@@ -942,7 +942,7 @@ pub async fn model_probe_capabilities(
     for mode in ["required", "auto"] {
         let body = json!({
             "model": model,
-            "messages": [{"role":"user","content":"Call gravityforge_capability_probe with value 1."}],
+            "messages": [{"role":"user","content":"Call kiri_capability_probe with value 1."}],
             "tools": [tool], "tool_choice": mode, "stream": false, "max_tokens": 64
         });
         let response = with_auth(http.post(url.clone()).json(&body), key.as_deref())

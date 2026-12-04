@@ -35,14 +35,14 @@ import {
   createBaseUiCommands,
   createBrowserAgentUiCommands,
   createSqliteHttpBrowserCommands,
-  launchGravityForgeUi,
+  launchKiriUi,
 } from "../../helpers/r1/ui-harness.mjs";
 
 function makeProviderSettings(baseUrl, overrides = {}) {
   return {
     provider: "ollama",
     baseUrl,
-    model: "gravityforge-mock-agentic",
+    model: "kiri-mock-agentic",
     temperature: 0.2,
     topP: 0.9,
     topK: 20,
@@ -303,11 +303,11 @@ export const tests = defineSuite([
       const modelSettings = makeProviderSettings("http://127.0.0.1:11434/v1");
       const commands = createBrowserAgentUiCommands(ws);
 
-      const { browser } = await launchGravityForgeUi(ctx, {
+      const { browser } = await launchKiriUi(ctx, {
         commands,
         seedLocalStorage: {
-          "gravityforge.first-run.v1": "complete",
-          "gravityforge.models.v1": JSON.stringify(modelSettings),
+          "kiri.first-run.v1": "complete",
+          "kiri.models.v1": JSON.stringify(modelSettings),
         },
         config: {
           workspaceInfo: ws,
@@ -1922,7 +1922,7 @@ export const tests = defineSuite([
         model_health_check: () => null,
       };
 
-      const { vite, browser } = await launchGravityForgeUi(ctx, {
+      const { vite, browser } = await launchKiriUi(ctx, {
         commands,
         seedLocalStorage: {},
         preInitScript: buildStorageSpyScript(),

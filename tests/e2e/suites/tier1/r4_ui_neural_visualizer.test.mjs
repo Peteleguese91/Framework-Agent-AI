@@ -123,7 +123,7 @@ export const tests = defineSuite([
         await browser.waitForSelector("[role='dialog'], [aria-label*='settings' i]", 5000);
 
         const providersCheck = await browser.evaluate(() => {
-          const expected = ["gravityforge-local", "ollama", "lm-studio", "openai-compatible"];
+          const expected = ["kiri-local", "ollama", "lm-studio", "openai-compatible"];
           const dialog = document.querySelector("[role='dialog']") ?? document.body;
           const optionValues = [...dialog.querySelectorAll("option, [role='option'], button, input[type='radio']")]
             .map((el) => `${el.getAttribute("value") || ""} ${el.textContent || ""}`.toLowerCase());
@@ -134,7 +134,7 @@ export const tests = defineSuite([
         assertEqual(
           providersCheck.found.length,
           4,
-          `Expected all 4 providers (gravityforge-local, ollama, lm-studio, openai-compatible), found: ${JSON.stringify(providersCheck.found)}`
+          `Expected all 4 providers (kiri-local, ollama, lm-studio, openai-compatible), found: ${JSON.stringify(providersCheck.found)}`
         );
 
         const switched = await browser.evaluate(() => {

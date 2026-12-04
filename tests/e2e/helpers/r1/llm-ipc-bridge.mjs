@@ -84,7 +84,7 @@ export function registerMockLlmIpcBridge(tauri, options = {}) {
   function buildPayload(req, stream) {
     const cfg = req.config || {};
     const payload = {
-      model: cfg.model || "gravityforge-mock-agentic",
+      model: cfg.model || "kiri-mock-agentic",
       messages: toWireMessages(req.messages),
       stream,
       temperature: req.temperature,

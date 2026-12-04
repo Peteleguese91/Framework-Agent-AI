@@ -1,6 +1,6 @@
 # Monaco editor
 
-GravityForge uses a local Monaco distribution with Vite workers; it does not depend on a CDN or iframe. `editorStore` owns multi-tab state, active file, original/current content, dirty flags, language, encoding, modification timestamp, read-only state, external conflicts, and diff mode.
+Kiri uses a local Monaco distribution with Vite workers; it does not depend on a CDN or iframe. `editorStore` owns multi-tab state, active file, original/current content, dirty flags, language, encoding, modification timestamp, read-only state, external conflicts, and diff mode.
 
 All reads and mutations cross typed Tauri commands. Saves use a workspace-confined temporary file, flush it, and atomically rename it over the destination. Path canonicalization is repeated immediately before operations to prevent traversal and symlink escape.
 

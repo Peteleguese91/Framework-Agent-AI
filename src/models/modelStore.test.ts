@@ -73,8 +73,8 @@ describe("modelStore SQLite persistence", () => {
       isDefault: true,
     });
     await sqliteClient.setProviderApiKey("default", null);
-    await sqliteClient.setSetting("gravityforge.local-runtime.v1", null);
-    await sqliteClient.setSetting("gravityforge.first-run.v1", null);
+    await sqliteClient.setSetting("kiri.local-runtime.v1", null);
+    await sqliteClient.setSetting("kiri.first-run.v1", null);
     useModelStore.setState({
       settings: DEFAULT_SETTINGS,
       models: [],
@@ -130,8 +130,8 @@ describe("modelStore SQLite persistence", () => {
   });
 
   it("falls back safely when persisted local-runtime setting is malformed", async () => {
-    await sqliteClient.setSetting("gravityforge.local-runtime.v1", "not-valid-json");
-    await sqliteClient.setSetting("gravityforge.first-run.v1", "complete");
+    await sqliteClient.setSetting("kiri.local-runtime.v1", "not-valid-json");
+    await sqliteClient.setSetting("kiri.first-run.v1", "complete");
 
     await useModelStore.getState().initialize();
 

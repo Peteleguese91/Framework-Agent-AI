@@ -26,7 +26,7 @@ function info(id: string): TerminalInfo {
 
 describe("terminal sessions", () => {
   beforeEach(async () => {
-    await sqliteClient.setSetting("gravityforge.terminal.shell", null);
+    await sqliteClient.setSetting("kiri.terminal.shell", null);
     Object.values(api).forEach((mock) => mock.mockReset());
     api.create.mockImplementation(() => Promise.resolve(info(String(api.create.mock.calls.length))));
     api.status.mockImplementation((id: string) => Promise.resolve(info(id)));
@@ -44,11 +44,11 @@ describe("terminal sessions", () => {
   });
 
   it("reads configured terminal shell from sqliteClient", async () => {
-    await sqliteClient.setSetting("gravityforge.terminal.shell", "/bin/zsh");
+    await sqliteClient.setSetting("kiri.terminal.shell", "/bin/zsh");
     await useTerminalStore.getState().create("/workspace");
     expect(api.create).toHaveBeenCalledWith("/workspace", "/bin/zsh");
 
-    await sqliteClient.setSetting("gravityforge.terminal.shell", "   ");
+    await sqliteClient.setSetting("kiri.terminal.shell", "   ");
     await useTerminalStore.getState().create("/workspace");
     expect(api.create).toHaveBeenLastCalledWith("/workspace", undefined);
   });

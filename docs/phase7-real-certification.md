@@ -9,7 +9,7 @@ Status: **PARTIAL FAILURE — NOT MODEL CERTIFIED**
 
 The full Linux build gate passes, including Debian, AppImage, and RPM bundles. Real chat and SSE streaming pass. The requested `Qwen3-Coder-30B-A3B-Instruct` is not installed. The available fallback `Qwen2.5-Coder-14B-Instruct` was loaded with 32768 context and tested against the real LM Studio endpoint.
 
-The fallback does not emit OpenAI `tool_calls`: it writes pseudo calls inside assistant text even with `tool_choice: required`. GravityForge correctly treats `tool_calls: []` as no call. The three mandatory agent scenarios therefore cannot execute and Phase 7 remains **IMPLEMENTED / PENDING MODEL INTEGRATION CERTIFICATION**. No unsafe parser for model-specific executable prose was added.
+The fallback does not emit OpenAI `tool_calls`: it writes pseudo calls inside assistant text even with `tool_choice: required`. Kiri correctly treats `tool_calls: []` as no call. The three mandatory agent scenarios therefore cannot execute and Phase 7 remains **IMPLEMENTED / PENDING MODEL INTEGRATION CERTIFICATION**. No unsafe parser for model-specific executable prose was added.
 
 ## Pre-check
 
@@ -102,7 +102,7 @@ Its `finish_reason` was `stop`, with usage 191 prompt / 32 completion / 223 tota
 
 LM Studio's model-input log was identical for `auto` and `required`: the endpoint accepted the field but did not add a distinct forced-call instruction to the rendered prompt. LM Studio documents `required` support for llama.cpp, but the model must still generate the parser-supported native delimiter. Here it generated `<call>` instead of `<tool_call>` in both modes, so the server correctly left `message.tool_calls` empty.
 
-GravityForge's Rust transport constructs the standard OpenAI-compatible `tools` array, forwards `tool_choice`, and parses only `message.tool_calls`. The manually sent payload above bypassed GravityForge and reproduced the same failure. This excludes the AgentEngine and GravityForge request format as causes.
+Kiri's Rust transport constructs the standard OpenAI-compatible `tools` array, forwards `tool_choice`, and parses only `message.tool_calls`. The manually sent payload above bypassed Kiri and reproduced the same failure. This excludes the AgentEngine and Kiri request format as causes.
 
 Conclusion by hypothesis:
 

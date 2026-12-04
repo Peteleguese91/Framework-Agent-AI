@@ -39,10 +39,10 @@ describe("terminal controls", () => {
   afterEach(cleanup);
   beforeEach(async () => {
     await Promise.all([
-      sqliteClient.setSetting("gravityforge.terminal.shell", null),
-      sqliteClient.setSetting("gravityforge.terminal.fontSize", null),
-      sqliteClient.setSetting("gravityforge.terminal.scrollback", null),
-      sqliteClient.setSetting("gravityforge.terminal.cursorStyle", null),
+      sqliteClient.setSetting("kiri.terminal.shell", null),
+      sqliteClient.setSetting("kiri.terminal.fontSize", null),
+      sqliteClient.setSetting("kiri.terminal.scrollback", null),
+      sqliteClient.setSetting("kiri.terminal.cursorStyle", null),
     ]);
     vi.stubGlobal("ResizeObserver", class {
       observe() {}
@@ -94,7 +94,7 @@ describe("terminal controls", () => {
   });
 
   it("hydrates and persists terminal preferences across remounts", async () => {
-    await sqliteClient.setSetting("gravityforge.terminal.fontSize", 999); // out of range -> fallback 13
+    await sqliteClient.setSetting("kiri.terminal.fontSize", 999); // out of range -> fallback 13
 
     const first = render(<BottomPanel />);
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));

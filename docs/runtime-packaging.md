@@ -2,9 +2,9 @@
 
 ## Bundled runtime
 
-GravityForge 0.1.0 bundles a separately versioned runtime:
+Kiri 0.1.0 bundles a separately versioned runtime:
 
-- runtime manifest version: `gravityforge-local-runtime-1`;
+- runtime manifest version: `kiri-local-runtime-1`;
 - llama.cpp: `0.6.0-dev`, build `b11429`;
 - commit: `d81235049384534c167caea52b85a694f6103d14`;
 - upstream build date: 2026-10-05;
@@ -24,7 +24,7 @@ Each profile is isolated at `runtime/<os>/<arch>/<backend>`. The manifest makes 
 
 ## Certification evidence (2026-10-07)
 
-The clean-path test did not use LM Studio, a PATH binary, or `GRAVITYFORGE_LLAMA_SERVER`:
+The clean-path test did not use LM Studio, a PATH binary, or `KIRI_LLAMA_SERVER`:
 
 1. all three release bundles built successfully;
 2. the AppImage launched successfully;

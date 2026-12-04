@@ -3,7 +3,7 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 
-export const GRAVITYFORGE_DB_DDL = `
+export const KIRI_DB_DDL = `
 CREATE TABLE IF NOT EXISTS schema_migrations (
   version     INTEGER PRIMARY KEY,
   name        TEXT NOT NULL,
@@ -143,8 +143,8 @@ function nonEmpty(value) {
   return trimmed.length > 0 ? trimmed : null;
 }
 
-export function initGravityForgeSqlite(sqliteSandbox) {
-  sqliteSandbox.exec(GRAVITYFORGE_DB_DDL);
+export function initKiriSqlite(sqliteSandbox) {
+  sqliteSandbox.exec(KIRI_DB_DDL);
   sqliteSandbox
     .prepare("INSERT OR IGNORE INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)")
     .run(1, "initial_schema", Date.now());
@@ -153,7 +153,7 @@ export function initGravityForgeSqlite(sqliteSandbox) {
 }
 
 export function createSqliteIpcHandlers(sqliteSandbox) {
-  initGravityForgeSqlite(sqliteSandbox);
+  initKiriSqlite(sqliteSandbox);
 
   function withWriteTx(fn) {
     const db = sqliteSandbox.db;
@@ -878,7 +878,7 @@ export function createWorkspaceToolHandlers(sandbox, options = {}) {
         return { displays: [{ id: "disp-1", width: 1920, height: 1080, primary: true }] };
       }
       if (req.operation === "list_windows") {
-        return { windows: [{ id: "win-1", title: "GravityForge", active: true }] };
+        return { windows: [{ id: "win-1", title: "Kiri", active: true }] };
       }
       return { ok: true, operation: req.operation };
     },

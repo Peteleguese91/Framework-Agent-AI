@@ -214,9 +214,9 @@ export function installNodeTauriShim(ctx, options = {}) {
 }
 
 /**
- * Initialize the GravityForge SQLite schema matching src-tauri/src/db/mod.rs.
+ * Initialize the Kiri SQLite schema matching src-tauri/src/db/mod.rs.
  */
-export function initGravityForgeSchema(dbSandbox) {
+export function initKiriSchema(dbSandbox) {
   dbSandbox.exec(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
       version     INTEGER PRIMARY KEY,
@@ -363,7 +363,7 @@ function normStr(val) {
  * Survives `dbSandbox.reopen()` seamlessly because every call queries `dbSandbox.db`.
  */
 export function createSqliteTauriBridge(dbSandbox) {
-  initGravityForgeSchema(dbSandbox);
+  initKiriSchema(dbSandbox);
 
   return {
     db_create_session: (args = {}) => {
@@ -989,7 +989,7 @@ export function createMockLlmTauriBridge(mockBaseUrl, options = {}) {
           ? `${base}/chat/completions`
           : `${base}/v1/chat/completions`;
       const body = {
-        model: cfg.model || "gravityforge-mock-agentic",
+        model: cfg.model || "kiri-mock-agentic",
         messages: req.messages || [],
         stream: false,
       };

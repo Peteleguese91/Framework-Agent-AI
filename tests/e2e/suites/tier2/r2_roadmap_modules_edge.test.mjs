@@ -37,7 +37,7 @@ import {
   makeWorkspaceInfo,
 } from "../../helpers/roadmap/git-diff-bridge.mjs";
 import {
-  initGravityForgeSchema,
+  initKiriSchema,
   createSqliteIpcHandlers,
   startTauriBridgeServer,
 } from "../../helpers/roadmap/sqlite-bridge.mjs";
@@ -1005,7 +1005,7 @@ export const tests = defineSuite([
     async fn(ctx) {
       const sb = await ctx.createSandbox();
       const db = ctx.createSqlite();
-      initGravityForgeSchema(db);
+      initKiriSchema(db);
       const ipc = createSqliteIpcHandlers(db);
       installTauriBridgeForTest(ctx, ipc);
 
@@ -1034,7 +1034,7 @@ export const tests = defineSuite([
     async fn(ctx) {
       const sb = await ctx.createSandbox();
       const db = ctx.createSqlite();
-      initGravityForgeSchema(db);
+      initKiriSchema(db);
       const ipc = createSqliteIpcHandlers(db);
       installTauriBridgeForTest(ctx, ipc);
 
@@ -1073,7 +1073,7 @@ export const tests = defineSuite([
     async fn(ctx) {
       const sb = await ctx.createSandbox({ files: { "src/mod.ts": "export const marker = 'old_token_alpha';\n" } });
       const db = ctx.createSqlite();
-      initGravityForgeSchema(db);
+      initKiriSchema(db);
       const ipc = createSqliteIpcHandlers(db);
       installTauriBridgeForTest(ctx, ipc);
 
@@ -1115,7 +1115,7 @@ export const tests = defineSuite([
       await sb.writeFile("big/huge.log", bigPayload);
 
       const db = ctx.createSqlite();
-      initGravityForgeSchema(db);
+      initKiriSchema(db);
       const ipc = createSqliteIpcHandlers(db);
       installTauriBridgeForTest(ctx, ipc);
 
@@ -1147,7 +1147,7 @@ export const tests = defineSuite([
     async fn(ctx) {
       const sb = await ctx.createSandbox({ initGit: true });
       const db = ctx.createSqlite();
-      initGravityForgeSchema(db);
+      initKiriSchema(db);
       const ipc = createSqliteIpcHandlers(db);
       installTauriBridgeForTest(ctx, ipc);
 
@@ -1196,7 +1196,7 @@ export const tests = defineSuite([
     timeoutMs: 30_000,
     async fn(ctx) {
       const db = ctx.createSqlite();
-      initGravityForgeSchema(db);
+      initKiriSchema(db);
       const ipc = createSqliteIpcHandlers(db);
       installTauriBridgeForTest(ctx, ipc);
 
@@ -1420,7 +1420,7 @@ export const tests = defineSuite([
     async fn(ctx) {
       const subMod = await loadSubagentModuleOrFail(ctx.repoRoot);
       const db = ctx.createSqlite();
-      initGravityForgeSchema(db);
+      initKiriSchema(db);
       const ipc = createSqliteIpcHandlers(db);
       installTauriBridgeForTest(ctx, ipc);
 

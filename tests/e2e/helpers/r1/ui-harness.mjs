@@ -4,10 +4,10 @@ import {
   startViteServer,
 } from "../../fixtures/workspace-sandbox.mjs";
 
-export async function launchGravityForgeUi(ctx, options = {}) {
+export async function launchKiriUi(ctx, options = {}) {
   const {
     commands = {},
-    seedLocalStorage = { "gravityforge.first-run.v1": "complete" },
+    seedLocalStorage = { "kiri.first-run.v1": "complete" },
     platform = "linux",
     config = {},
     preInitScript = "",

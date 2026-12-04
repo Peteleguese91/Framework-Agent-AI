@@ -1,9 +1,9 @@
 {
-  "name": "gravityforge-e2e",
+  "name": "kiri-e2e",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Standalone zero-dependency opaque-box E2E test suite for GravityForge",
+  "description": "Standalone zero-dependency opaque-box E2E test suite for Kiri",
   "engines": {
     "node": ">=24.0.0"
   },

@@ -161,7 +161,7 @@ export function installLocalStorageSpy(ctx, options = {}) {
     else spyState.writes += 1;
     spyState.operations.push({ op, key: key ?? null, at: Date.now() });
     if (throwOnAccess) {
-      throw new Error(`localStorage.${op} is forbidden in GravityForge (key=${String(key)})`);
+      throw new Error(`localStorage.${op} is forbidden in Kiri (key=${String(key)})`);
     }
   }
 

@@ -1,4 +1,4 @@
-# E2E Test Infra: GravityForge
+# E2E Test Infra: Kiri
 
 ## Test Philosophy
 - Opaque-box, requirement-driven. Derived strictly from `ORIGINAL_REQUEST.md` and `PROJECT.md` (F1–F22, Interface Contracts, Acceptance Criteria) with zero dependency on private implementation internals.

@@ -186,7 +186,7 @@ export function AgentPanel() {
           {generating ? (
             <button onClick={() => void cancel()}>Cancel</button>
           ) : (
-            <button onClick={submit} disabled={!draft.trim() || connection === "connecting"}>Send</button>
+            <LaunchButton label="Send" className="gf-launch-compact" onClick={submit} disabled={!draft.trim() || connection === "connecting"} />
           )}
         </div>
       </div>

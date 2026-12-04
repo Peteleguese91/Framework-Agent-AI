@@ -2,7 +2,7 @@
 
 ## Principles
 
-GravityForge owns the agent runtime. Models are replaceable reasoning engines behind provider adapters. Core tools are native and typed; MCP is reserved for external extensions. Every privileged action crosses a policy boundary, every mutation is auditable, and unfinished features remain visibly disabled.
+Kiri owns the agent runtime. Models are replaceable reasoning engines behind provider adapters. Core tools are native and typed; MCP is reserved for external extensions. Every privileged action crosses a policy boundary, every mutation is auditable, and unfinished features remain visibly disabled.
 
 ## Runtime boundaries
 
@@ -51,7 +51,7 @@ Phase 3 extends the same boundary to atomic writes, rename, delete, stat, and bo
 
 Phase 6 implements `ModelProvider` in TypeScript with a registry containing LM Studio and a generic OpenAI-compatible adapter. The shared Rust transport owns endpoint validation, optional bearer authentication, `/models` discovery, health checks, chat completion, SSE streaming, cancellation, bounded retry, structured errors, and sanitized `MODEL` logs.
 
-GravityForge Local adds an owned `llama-server` sidecar without changing AgentEngine. `LocalRuntimeManager` owns process lifecycle, dynamic loopback endpoint, readiness, crash state, logs, and capability certification. The provider layer presents GravityForge Local and Ollama; legacy identifiers remain readable during migration. See [local-runtime.md](local-runtime.md).
+Kiri Local adds an owned `llama-server` sidecar without changing AgentEngine. `LocalRuntimeManager` owns process lifecycle, dynamic loopback endpoint, readiness, crash state, logs, and capability certification. The provider layer presents Kiri Local and Ollama; legacy identifiers remain readable during migration. See [local-runtime.md](local-runtime.md).
 
 Provider messages and tool definitions cross Tauri IPC as typed values. Returned tool calls are checked against the offered tool name and its basic JSON Schema before reaching the UI. The direct chat displays calls for inspection and never executes them. Provider settings and capability overrides are persisted in browser storage; API keys remain only in Rust process memory for the current session. See [models.md](models.md) and [model-providers.md](model-providers.md).
 

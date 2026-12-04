@@ -24,10 +24,10 @@ import {
   type ToolCall,
 } from "./types";
 
-const STORAGE_KEY = "gravityforge.models.v1";
+const STORAGE_KEY = "kiri.models.v1";
 const ACTIVE_PROFILE_ID = "default";
-const LOCAL_RUNTIME_KEY = "gravityforge.local-runtime.v1";
-const FIRST_RUN_KEY = "gravityforge.first-run.v1";
+const LOCAL_RUNTIME_KEY = "kiri.local-runtime.v1";
+const FIRST_RUN_KEY = "kiri.first-run.v1";
 
 export type ConnectionStatus = "disconnected" | "connecting" | "connected" | "error";
 export interface ConversationMessage extends ChatMessage { id: string }
@@ -198,7 +198,7 @@ export const useModelStore = create<ModelState>((set, get) => ({
         ...(initSettingsEpoch === settingsEpoch
           ? {
               settings,
-              remoteEndpoint: settings.provider !== "gravityforge-local" && isRemoteEndpoint(settings.baseUrl),
+              remoteEndpoint: settings.provider !== "kiri-local" && isRemoteEndpoint(settings.baseUrl),
             }
           : { settings: state.settings, remoteEndpoint: state.remoteEndpoint }),
         ...(initLocalEpoch === localConfigEpoch
@@ -250,7 +250,7 @@ export const useModelStore = create<ModelState>((set, get) => ({
       settings: nextSettings,
       models: browserModels,
       connection: !isDesktopRuntime() ? "connected" : "disconnected",
-      remoteEndpoint: nextSettings.provider !== "gravityforge-local" && isRemoteEndpoint(nextSettings.baseUrl),
+      remoteEndpoint: nextSettings.provider !== "kiri-local" && isRemoteEndpoint(nextSettings.baseUrl),
       error: null,
     });
   },
@@ -289,7 +289,7 @@ export const useModelStore = create<ModelState>((set, get) => ({
   },
   testCapabilities: async () => {
     try {
-      if (get().settings.provider !== "gravityforge-local") {
+      if (get().settings.provider !== "kiri-local") {
         const capabilities = await modelApi.probeCapabilities(get().settings);
         settingsEpoch += 1;
         const settings = { ...get().settings, capabilities };

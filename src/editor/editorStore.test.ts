@@ -29,8 +29,8 @@ describe("editor state", () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
-    await sqliteClient.setSetting("gravityforge.editor", null);
-    await sqliteClient.setSetting("gravityforge.autosave", null);
+    await sqliteClient.setSetting("kiri.editor", null);
+    await sqliteClient.setSetting("kiri.autosave", null);
     api.read.mockResolvedValue({ kind: "text", content: "const a = 1;" });
     api.stat.mockResolvedValue({ size: 12, modifiedAt: 1, readOnly: false });
     api.write.mockResolvedValue({ size: 12, modifiedAt: 2, readOnly: false });
@@ -56,7 +56,7 @@ describe("editor state", () => {
 
     expect(
       await sqliteClient.getSetting<{ paths: string[]; activePath: string | null }>(
-        "gravityforge.editor",
+        "kiri.editor",
       ),
     ).toEqual({
       paths: ["src/a.ts", "src/b.ts"],
@@ -67,7 +67,7 @@ describe("editor state", () => {
     await flushAsync();
     expect(
       await sqliteClient.getSetting<{ paths: string[]; activePath: string | null }>(
-        "gravityforge.editor",
+        "kiri.editor",
       ),
     ).toEqual({
       paths: ["src/b.ts"],
@@ -94,8 +94,8 @@ describe("editor state", () => {
   });
 
   it("hydrates autosave and restores surviving tabs on EditorSurface mount", async () => {
-    await sqliteClient.setSetting("gravityforge.autosave", "delay");
-    await sqliteClient.setSetting("gravityforge.editor", {
+    await sqliteClient.setSetting("kiri.autosave", "delay");
+    await sqliteClient.setSetting("kiri.editor", {
       paths: ["src/missing.ts", "src/kept.ts"],
       activePath: "src/kept.ts",
     });
@@ -140,6 +140,6 @@ describe("editor state", () => {
 
     fireEvent.change(select, { target: { value: "off" } });
     await flushAsync();
-    expect(await sqliteClient.getSetting("gravityforge.autosave")).toBe("off");
+    expect(await sqliteClient.getSetting("kiri.autosave")).toBe("off");
   });
 });

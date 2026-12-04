@@ -162,7 +162,7 @@ export function createMockLlmServer(options = {}) {
   const initialNonAgenticTextOnly = Boolean(options.nonAgenticTextOnly);
   const forbiddenCloudFields = options.forbiddenCloudFields ?? DEFAULT_FORBIDDEN_CLOUD_FIELDS;
   const defaultModels = options.models ?? [
-    { id: "gravityforge-mock-agentic", owned_by: "gravityforge" },
+    { id: "kiri-mock-agentic", owned_by: "kiri" },
     { id: "qwen3-8b-mock", owned_by: "ollama" },
   ];
 
@@ -232,7 +232,7 @@ export function createMockLlmServer(options = {}) {
   }
 
   function buildCompletionResult(body, entry, spec) {
-    const requestedModel = body.model || models[0]?.id || "gravityforge-mock";
+    const requestedModel = body.model || models[0]?.id || "kiri-mock";
     const tools = Array.isArray(body.tools) ? body.tools : [];
     const toolChoice = body.tool_choice;
     const messages = Array.isArray(body.messages) ? body.messages : [];
@@ -548,7 +548,7 @@ export function createMockLlmServer(options = {}) {
         data: models.map((m) => ({
           id: m.id,
           object: "model",
-          owned_by: m.owned_by ?? "gravityforge-mock",
+          owned_by: m.owned_by ?? "kiri-mock",
         })),
       });
       return;

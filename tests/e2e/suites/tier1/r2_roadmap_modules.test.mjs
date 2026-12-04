@@ -39,7 +39,7 @@ import {
   makeWorkspaceInfo,
 } from "../../helpers/roadmap/git-diff-bridge.mjs";
 import {
-  initGravityForgeSchema,
+  initKiriSchema,
   createSqliteIpcHandlers,
   startTauriBridgeServer,
 } from "../../helpers/roadmap/sqlite-bridge.mjs";
@@ -268,7 +268,7 @@ export const tests = defineSuite([
         env: { LC_ALL: "C", GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" },
       });
       await peerSb.git(["config", "user.name", "Peer"]);
-      await peerSb.git(["config", "user.email", "peer@gravityforge.local"]);
+      await peerSb.git(["config", "user.email", "peer@kiri.local"]);
 
       const bridge = await startGitDiffBridge(sb);
       ctx.registerCleanup(() => bridge.close());
@@ -585,7 +585,7 @@ export const tests = defineSuite([
       const entry = await resolveSidecarEntrypoint(ctx.repoRoot, "sidecars/browser-worker");
       const pageSrv = await startLocalTestHttpServer(ctx, (req, res) => {
         res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-        res.end("<!doctype html><html><body><h1>GravityForge Test Page</h1><p id='msg'>ready</p></body></html>");
+        res.end("<!doctype html><html><body><h1>Kiri Test Page</h1><p id='msg'>ready</p></body></html>");
       });
 
       const marker = `gf-sidecar-${Date.now()}`;
@@ -609,7 +609,7 @@ export const tests = defineSuite([
       const snapRes = await client.request("browser.snapshot", { pageId }, 15_000);
       assert(!snapRes.error, `browser.snapshot failed: ${JSON.stringify(snapRes.error)}`);
       const snapStr = JSON.stringify(snapRes.result);
-      assertIncludes(snapStr, "GravityForge Test Page");
+      assertIncludes(snapStr, "Kiri Test Page");
       assertIncludes(snapStr, "ready");
 
       const exit = await client.closeStdinAndWait(5000);
@@ -679,10 +679,10 @@ export const tests = defineSuite([
       const pageId = nav.result?.pageId;
       assert(pageId, "Expected pageId");
 
-      await client.request("browser.type", { pageId, selector: "#name", text: "GravityForge" });
+      await client.request("browser.type", { pageId, selector: "#name", text: "Kiri" });
       await client.request("browser.click", { pageId, selector: "#go" });
       const snap = await client.request("browser.snapshot", { pageId });
-      assertIncludes(JSON.stringify(snap.result), "Hello GravityForge");
+      assertIncludes(JSON.stringify(snap.result), "Hello Kiri");
 
       const shot = await client.request("browser.screenshot", { pageId });
       const rawB64 = shot.result?.base64 ?? shot.result?.data ?? shot.result?.imageBase64 ?? "";
@@ -894,7 +894,7 @@ export const tests = defineSuite([
     timeoutMs: 35_000,
     async fn(ctx) {
       const sb = await ctx.createSandbox();
-      await createOcrTextPng(sb, "ocr-target.png", { text: "GRAVITYFORGE 4279" });
+      await createOcrTextPng(sb, "ocr-target.png", { text: "KIRI 4279" });
 
       const tauri = withNodeTauriGlobals();
       ctx.registerCleanup(() => tauri.restore());
@@ -906,7 +906,7 @@ export const tests = defineSuite([
       });
 
       const text = String(res?.text ?? "");
-      assertIncludes(text.toUpperCase(), "GRAVITYFORGE");
+      assertIncludes(text.toUpperCase(), "KIRI");
       assertIncludes(text, "4279");
       assert(typeof res?.confidence === "number" && res.confidence > 0, "Expected positive OCR confidence");
       const blocks = res?.blocks ?? res?.lines ?? [];
@@ -1007,7 +1007,7 @@ export const tests = defineSuite([
       });
 
       const db = ctx.createSqlite();
-      initGravityForgeSchema(db);
+      initKiriSchema(db);
       const handlers = createSqliteIpcHandlers(db);
       const entry = handlers.memory_store({
         scope: "workspace",
@@ -1035,7 +1035,7 @@ export const tests = defineSuite([
     async fn(ctx) {
       const sb = await ctx.createSandbox({ initGit: true });
       const db = ctx.createSqlite();
-      initGravityForgeSchema(db);
+      initKiriSchema(db);
       const ipc = createSqliteIpcHandlers(db);
       installTauriBridgeForTest(ctx, ipc);
 
@@ -1086,7 +1086,7 @@ export const tests = defineSuite([
     async fn(ctx) {
       const sb = await ctx.createSandbox();
       const db = ctx.createSqlite();
-      initGravityForgeSchema(db);
+      initKiriSchema(db);
       const ipc = createSqliteIpcHandlers(db);
       installTauriBridgeForTest(ctx, ipc);
 
@@ -1143,7 +1143,7 @@ export const tests = defineSuite([
       await sb.writeFile(".git/hooks/pre-commit", "#!/bin/sh\necho SECRET_NOISE_GIT\n");
 
       const db = ctx.createSqlite();
-      initGravityForgeSchema(db);
+      initKiriSchema(db);
       const ipc = createSqliteIpcHandlers(db);
       installTauriBridgeForTest(ctx, ipc);
 
@@ -1192,7 +1192,7 @@ export const tests = defineSuite([
     async fn(ctx) {
       const sb = await ctx.createSandbox({ initGit: true });
       const db = ctx.createSqlite();
-      initGravityForgeSchema(db);
+      initKiriSchema(db);
       const ipc = createSqliteIpcHandlers(db);
       ipc.memory_store({
         scope: "workspace",
@@ -1251,7 +1251,7 @@ export const tests = defineSuite([
       assertM4PresentOrFail(ctx.repoRoot, "memory");
       const sb = await ctx.createSandbox({ initGit: true });
       const db = ctx.createSqlite();
-      initGravityForgeSchema(db);
+      initKiriSchema(db);
       const handlers = createSqliteIpcHandlers(db);
       const bridge = await startTauriBridgeServer(handlers);
       ctx.registerCleanup(() => bridge.close());
@@ -1295,7 +1295,7 @@ export const tests = defineSuite([
     async fn(ctx) {
       const sb = await ctx.createSandbox({ initGit: true });
       const db = ctx.createSqlite();
-      initGravityForgeSchema(db);
+      initKiriSchema(db);
       const ipc = createSqliteIpcHandlers(db);
       installTauriBridgeForTest(ctx, ipc);
 
@@ -1490,7 +1490,7 @@ export const tests = defineSuite([
       assertM4PresentOrFail(ctx.repoRoot, "subagents");
       const sb = await ctx.createSandbox({ initGit: true });
       const db = ctx.createSqlite();
-      initGravityForgeSchema(db);
+      initKiriSchema(db);
       const handlers = createSqliteIpcHandlers(db);
       const session = handlers.db_create_session({ title: "Parent Session", workspaceRoot: sb.root });
       handlers.db_save_task({
@@ -1682,7 +1682,7 @@ export const tests = defineSuite([
       assertIncludes(JSON.stringify(resources), "mock://readme");
 
       const readRes = await client.readResource("mock://readme");
-      assertIncludes(JSON.stringify(readRes), "GravityForge Mock MCP Resource");
+      assertIncludes(JSON.stringify(readRes), "Kiri Mock MCP Resource");
 
       if (typeof client.close === "function") await client.close();
       else if (typeof client.disconnect === "function") await client.disconnect();
@@ -1707,7 +1707,7 @@ export const tests = defineSuite([
       assert(validateManifest, "Expected plugin manifest gate validator in src/modules/mcp/");
 
       const manifest = {
-        name: "gravityforge-sample-plugin",
+        name: "kiri-sample-plugin",
         version: "1.2.0",
         compatibleVersion: "^1.0.0",
         permissions: ["mcp:tools:read"],

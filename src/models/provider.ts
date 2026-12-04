@@ -38,7 +38,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
   }
 }
 export class LMStudioProvider extends OpenAICompatibleProvider { override readonly id = "lm-studio" as const; }
-export class GravityForgeLocalProvider extends OpenAICompatibleProvider { override readonly id = "gravityforge-local" as const; }
+export class KiriLocalProvider extends OpenAICompatibleProvider { override readonly id = "kiri-local" as const; }
 export class OllamaProvider extends OpenAICompatibleProvider { override readonly id = "ollama" as const; }
 export class ProviderRegistry {
   private readonly providers = new Map<ProviderSettings["provider"], ModelProvider>();
@@ -47,7 +47,7 @@ export class ProviderRegistry {
   list(): ModelProvider[] { return [...this.providers.values()]; }
 }
 export const providerRegistry = new ProviderRegistry();
-providerRegistry.register(new GravityForgeLocalProvider());
+providerRegistry.register(new KiriLocalProvider());
 providerRegistry.register(new OllamaProvider());
 providerRegistry.register(new LMStudioProvider());
 providerRegistry.register(new OpenAICompatibleProvider());

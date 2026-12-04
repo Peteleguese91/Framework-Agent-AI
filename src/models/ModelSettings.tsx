@@ -49,7 +49,7 @@ export function ModelSettings() {
   }, [store]);
   if (!store.settingsOpen) return null;
 
-  const isLocal = draft.provider === "gravityforge-local";
+  const isLocal = draft.provider === "kiri-local";
   const change = <K extends keyof ProviderSettings>(key: K, value: ProviderSettings[K]) => setDraft((current) => ({ ...current, [key]: value }));
   const localChange = <K extends keyof LocalRuntimeConfig>(key: K, value: LocalRuntimeConfig[K]) => setLocal((current) => ({ ...current, [key]: value }));
   const chooseModel = async () => {
@@ -89,7 +89,7 @@ export function ModelSettings() {
           role="tab"
           aria-selected={isLocal}
           className={isLocal ? "active" : undefined}
-          onClick={() => setDraft((current) => ({ ...current, provider: "gravityforge-local", baseUrl: "http://127.0.0.1/v1", model: "", topK: current.topK ?? 20, repetitionPenalty: current.repetitionPenalty ?? 1.05 }))}
+          onClick={() => setDraft((current) => ({ ...current, provider: "kiri-local", baseUrl: "http://127.0.0.1/v1", model: "", topK: current.topK ?? 20, repetitionPenalty: current.repetitionPenalty ?? 1.05 }))}
         >
           <strong>🖥 Modello Locale</strong>
           <small>Offline sul tuo PC (GGUF)</small>
@@ -109,7 +109,7 @@ export function ModelSettings() {
         {!isLocal ? <label>Provider<select value={draft.provider} onChange={(event) => {
           const provider = event.target.value as ProviderSettings["provider"];
           const defaults: Record<ProviderSettings["provider"], string> = {
-            "gravityforge-local": "http://127.0.0.1/v1", ollama: "http://127.0.0.1:11434/v1",
+            "kiri-local": "http://127.0.0.1/v1", ollama: "http://127.0.0.1:11434/v1",
             "lm-studio": "http://127.0.0.1:1234/v1", "openai-compatible": "https://api.openai.com/v1",
           };
           setDraft((current) => ({ ...current, provider, baseUrl: defaults[provider], model: "", topK: provider === "openai-compatible" ? null : current.topK ?? 20, repetitionPenalty: provider === "openai-compatible" ? null : current.repetitionPenalty ?? 1.05, capabilities: { ...current.capabilities, supportsTools: false, supportsStreaming: provider !== "openai-compatible" } }));

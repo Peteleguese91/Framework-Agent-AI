@@ -1,3 +1,3 @@
 fn main() {
-    gravityforge_lib::run();
+    kiri_lib::run();
 }

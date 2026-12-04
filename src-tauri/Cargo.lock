@@ -1462,7 +1462,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "gravityforge"
+name = "kiri"
 version = "0.1.0"
 dependencies = [
  "ashpd",

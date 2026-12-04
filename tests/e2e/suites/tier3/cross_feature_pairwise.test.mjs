@@ -489,7 +489,7 @@ export const tests = defineSuite([
 
       // Verify post-compaction messages have no orphaned tool messages and no duplicate system prompt
       const lastPayload = capturedPayloads[capturedPayloads.length - 1];
-      const systemMsgs = lastPayload.filter((m) => m.role === "system" && String(m.content || "").includes("GravityForge"));
+      const systemMsgs = lastPayload.filter((m) => m.role === "system" && String(m.content || "").includes("Kiri"));
       assert(systemMsgs.length <= 1, `Duplicate base system prompts after compaction: ${systemMsgs.length}`);
 
       const seenAssistantToolIds = new Set();
@@ -926,7 +926,7 @@ export const tests = defineSuite([
       assert(Array.isArray(multimodalMsg.content), "chatMessageSchema must accept ChatContentPart[] array");
 
       await modelApi.chat(
-        { ...DEFAULT_SETTINGS, provider: "openai-compatible", baseUrl: `${mockLlm.url}/v1`, model: "gravityforge-mock-agentic" },
+        { ...DEFAULT_SETTINGS, provider: "openai-compatible", baseUrl: `${mockLlm.url}/v1`, model: "kiri-mock-agentic" },
         { messages: [multimodalMsg], tools: [] }
       );
 
@@ -1015,7 +1015,7 @@ export const tests = defineSuite([
       const { modelApi } = mods["src/models/modelApi.ts"];
       const { DEFAULT_SETTINGS } = mods["src/models/types.ts"];
 
-      for (const id of ["gravityforge-local", "ollama", "lm-studio", "openai-compatible"]) {
+      for (const id of ["kiri-local", "ollama", "lm-studio", "openai-compatible"]) {
         assert(Boolean(providerRegistry.get(id)), `Expected provider '${id}' in providerRegistry`);
       }
       assertEqual(
@@ -1061,7 +1061,7 @@ export const tests = defineSuite([
     async fn(ctx) {
       const audioTools = await detectAudioTools();
       if (audioTools.espeakNg.available) {
-        const wav = await generateSpeechWav({ text: "GravityForge stream test" });
+        const wav = await generateSpeechWav({ text: "Kiri stream test" });
         assertEqual(wav.header.isValidPcmWav, true, "espeak-ng should synthesize valid PCM WAV");
       }
 
@@ -1433,7 +1433,7 @@ export const tests = defineSuite([
       assert(fs.existsSync(sidecarDir), `Expected Playwright sidecar directory ${sidecarDir}`);
 
       const sb = await ctx.createSandbox({
-        files: { "index.html": "<!doctype html><html><body><h1>GRAVITYFORGE_E2E_TOKEN_742</h1></body></html>" },
+        files: { "index.html": "<!doctype html><html><body><h1>KIRI_E2E_TOKEN_742</h1></body></html>" },
       });
       const srv = await launchStaticServer(sb.root);
       ctx.registerCleanup(() => srv.close());
@@ -1549,7 +1549,7 @@ export const tests = defineSuite([
       assert(Array.isArray(msg.content), "Multimodal ChatMessage must preserve content parts array");
 
       await modelApi.chat(
-        { ...DEFAULT_SETTINGS, provider: "openai-compatible", baseUrl: `${mockLlm.url}/v1`, model: "gravityforge-mock-agentic" },
+        { ...DEFAULT_SETTINGS, provider: "openai-compatible", baseUrl: `${mockLlm.url}/v1`, model: "kiri-mock-agentic" },
         { messages: [msg], tools: [] }
       );
       const reqs = mockLlm.getRequests();

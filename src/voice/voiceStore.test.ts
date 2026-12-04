@@ -31,7 +31,7 @@ async function flushAsync() {
 describe("voice privacy settings", () => {
   beforeEach(async () => {
     vi.clearAllMocks();
-    await sqliteClient.setSetting("gravityforge.voice.v1", null);
+    await sqliteClient.setSetting("kiri.voice.v1", null);
     voiceApiMock.status.mockResolvedValue({
       phase: "OFF",
       microphoneActive: false,
@@ -95,7 +95,7 @@ describe("voice privacy settings", () => {
   it("tests AI voice output without loading Whisper", async () => {
     await useVoiceStore.getState().testVoiceOutput();
     expect(voiceApiMock.loadRuntime).toHaveBeenCalledWith(expect.objectContaining({ sttEnabled: false, ttsEnabled: true }));
-    expect(voiceApiMock.speak).toHaveBeenCalledWith("GravityForge voice system is online.", expect.any(Object));
+    expect(voiceApiMock.speak).toHaveBeenCalledWith("Kiri voice system is online.", expect.any(Object));
     expect(useVoiceStore.getState().status.phase).toBe("IDLE");
   });
 
@@ -116,7 +116,7 @@ describe("voice privacy settings", () => {
     await flushAsync();
 
     expect(useVoiceStore.getState().settings.enabled).toBe(true);
-    expect(await sqliteClient.getSetting("gravityforge.voice.v1")).toMatchObject({
+    expect(await sqliteClient.getSetting("kiri.voice.v1")).toMatchObject({
       enabled: false,
       language: "it",
       speechRate: 1.25,

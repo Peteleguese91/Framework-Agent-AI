@@ -15,7 +15,7 @@ describe("model configuration", () => {
   });
   it("accepts the Qwen-oriented defaults", () => {
     expect(providerSettingsSchema.parse(DEFAULT_SETTINGS)).toMatchObject({
-      provider: "gravityforge-local", baseUrl: "http://127.0.0.1/v1", temperature: 0.7,
+      provider: "kiri-local", baseUrl: "http://127.0.0.1/v1", temperature: 0.7,
       topP: 0.8, topK: 20, repetitionPenalty: 1.05, contextLength: 32768,
     });
   });

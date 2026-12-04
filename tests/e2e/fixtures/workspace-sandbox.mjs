@@ -182,7 +182,7 @@ export async function createWorkspaceSandbox(options = {}) {
     prefix = "gf-e2e-",
     files = {},
     initGit = false,
-    gitUser = { name: "GravityForge E2E", email: "e2e@gravityforge.local" },
+    gitUser = { name: "Kiri E2E", email: "e2e@kiri.local" },
     initialCommit = true,
   } = options;
 
@@ -634,7 +634,7 @@ export async function launchStaticServer(rootDir, options = {}) {
 export function createTauriBrowserInitScript(options = {}) {
   const {
     commands = {},
-    seedLocalStorage = { "gravityforge.first-run.v1": "complete" },
+    seedLocalStorage = { "kiri.first-run.v1": "complete" },
     platform = "linux",
   } = options;
 
@@ -1350,7 +1350,7 @@ export function parseWavHeader(buffer) {
 
 export async function generateSpeechWav(options = {}) {
   const {
-    text = "GravityForge test audio",
+    text = "Kiri test audio",
     outputPath,
     voice = "en",
     speed = 175,

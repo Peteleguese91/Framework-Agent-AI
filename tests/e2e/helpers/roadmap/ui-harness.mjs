@@ -86,7 +86,7 @@ export async function openRoadmapUiSession(ctx, options = {}) {
   }
 
   const mergedStorage = {
-    "gravityforge.first-run.v1": "complete",
+    "kiri.first-run.v1": "complete",
     ...(bridgeUrl ? { "gf.e2e.bridgeUrl": bridgeUrl } : {}),
     ...seedLocalStorage,
   };

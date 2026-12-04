@@ -1336,7 +1336,7 @@ export const tests = defineSuite([
     async fn(ctx) {
       const sb = await ctx.createSandbox();
       const { mod, storage } = await bundleTsModule(ctx, sb, "src/voice/voiceStore.ts", {
-        initialStorage: { "gravityforge.voice.v1": JSON.stringify({ enabled: true, inputDevice: "mic-1" }) },
+        initialStorage: { "kiri.voice.v1": JSON.stringify({ enabled: true, inputDevice: "mic-1" }) },
         commands: createVoiceNodeMocks(),
       });
 
@@ -1344,7 +1344,7 @@ export const tests = defineSuite([
       assertEqual(restored.enabled, false, "Voice enabled must always restore to false for privacy");
       assertEqual(restored.inputDevice, "mic-1");
 
-      storage.setItem("gravityforge.voice.v1", "{bad-json");
+      storage.setItem("kiri.voice.v1", "{bad-json");
       const fallback = mod.loadVoiceSettings(storage);
       assertEqual(fallback.enabled, false);
 
@@ -1355,8 +1355,8 @@ export const tests = defineSuite([
         url: vite.url,
         initScript: createTauriBrowserInitScript({
           seedLocalStorage: {
-            "gravityforge.first-run.v1": "complete",
-            "gravityforge.voice.v1": "{",
+            "kiri.first-run.v1": "complete",
+            "kiri.voice.v1": "{",
           },
           commands: createVoiceBrowserCommands(),
         }),
@@ -1389,7 +1389,7 @@ export const tests = defineSuite([
           agentStore: "src/agent/agentStore.ts",
         },
         {
-          initialStorage: { "gravityforge.models.v1": JSON.stringify(STREAMING_MODEL_SEED) },
+          initialStorage: { "kiri.models.v1": JSON.stringify(STREAMING_MODEL_SEED) },
           commands: {
             ...createVoiceNodeMocks(),
             model_stream_chat: () => "req-tts-cancel-1",

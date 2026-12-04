@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Base capabilities for the main GravityForge window",
+  "description": "Base capabilities for the main Kiri window",
   "windows": ["main"],
   "permissions": ["core:default", "dialog:allow-open"]
 }

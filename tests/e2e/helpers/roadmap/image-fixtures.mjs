@@ -110,7 +110,7 @@ print("ok")
 
 export async function createOcrTextPng(sb, relPath, options = {}) {
   const {
-    text = "GRAVITYFORGE 4279",
+    text = "KIRI 4279",
     width = 800,
     height = 200,
     fontSize = 52,

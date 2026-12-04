@@ -1,6 +1,6 @@
-# GravityForge Opaque-Box E2E Test Suite
+# Kiri Opaque-Box E2E Test Suite
 
-Standalone, zero-external-dependency ESM Node.js (`>=24.0.0`) E2E test infrastructure for GravityForge, decoupled from root `package.json` and `src-tauri/Cargo.toml`.
+Standalone, zero-external-dependency ESM Node.js (`>=24.0.0`) E2E test infrastructure for Kiri, decoupled from root `package.json` and `src-tauri/Cargo.toml`.
 
 ## Directory Layout
 

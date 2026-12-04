@@ -3,11 +3,15 @@ import { invoke } from "@tauri-apps/api/core";
 import { useWorkspaceStore } from "../project/workspaceStore";
 import { memoryApi, type MemoryEntry } from "./memoryApi";
 import { mcpApi, mcpConfigSchema, type McpTool } from "../plugins/mcpApi";
+import { LaunchButton } from "../ui/components/LaunchButton";
 
 export function KnowledgePanel() {
   const root = useWorkspaceStore((s) => s.workspace?.root);
   const [query, setQuery] = useState("");
   const [title, setTitle] = useState("");
+  const [libLang, setLibLang] = useState<"java" | "python" | "node" | "rust">("java");
+  const [libPackage, setLibPackage] = useState("");
+  const [libStatus, setLibStatus] = useState<string | null>(null);
   const [content, setContent] = useState("");
   const [entries, setEntries] = useState<MemoryEntry[]>([]);
   const [endpoint, setEndpoint] = useState("");
@@ -100,9 +104,7 @@ export function KnowledgePanel() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          <button type="button" className="control-action" onClick={() => void search()}>
-            Cerca
-          </button>
+          <LaunchButton label="Cerca" className="gf-launch-compact" onClick={() => void search()} />
         </div>
 
         <input
@@ -120,9 +122,7 @@ export function KnowledgePanel() {
             value={content}
             onChange={(e) => setContent(e.target.value)}
           />
-          <button type="button" className="control-action" aria-label="Add memory" onClick={() => void add()}>
-            Salva
-          </button>
+          <LaunchButton label="Salva" className="gf-launch-compact" aria-label="Add memory" onClick={() => void add()} />
         </div>
 
         {entries.length > 0 ? (
@@ -159,12 +159,8 @@ export function KnowledgePanel() {
             value={endpoint}
             onChange={(e) => setEndpoint(e.target.value)}
           />
-          <button type="button" className="control-action" onClick={() => void connect()}>
-            Verifica
-          </button>
-          <button type="button" className="control-action" onClick={() => void refreshMcp()}>
-            Aggiorna
-          </button>
+          <LaunchButton label="Verifica" className="gf-launch-compact" onClick={() => void connect()} />
+          <LaunchButton label="Aggiorna" className="gf-launch-compact" onClick={() => void refreshMcp()} />
         </div>
 
         {servers.length > 0 ? (
@@ -193,6 +189,82 @@ export function KnowledgePanel() {
           {error}
         </div>
       ) : null}
+
+      <section className="kiri-settings-card kiri-knowledge-card" aria-label="Code libraries">
+        <div className="kiri-knowledge-head">
+          <strong>Librerie di Codice (AI &amp; Progetto)</strong>
+          <p>Salva riferimenti offline per Kiri oppure installa pacchetti direttamente nel progetto.</p>
+        </div>
+
+        <div className="kiri-knowledge-row">
+          <select
+            aria-label="Linguaggio libreria"
+            value={libLang}
+            onChange={(e) => setLibLang(e.target.value as "java" | "python" | "node" | "rust")}
+          >
+            <option value="java">Java (Maven / Gradle)</option>
+            <option value="python">Python (pip)</option>
+            <option value="node">JS / TS (npm)</option>
+            <option value="rust">Rust (cargo)</option>
+          </select>
+          <input
+            aria-label="Nome libreria"
+            placeholder="Es. spring-boot, pandas, axios, serde"
+            value={libPackage}
+            onChange={(e) => setLibPackage(e.target.value)}
+          />
+        </div>
+
+        <div className="kiri-knowledge-row">
+          <LaunchButton
+            label="Salva in Memoria AI"
+            className="gf-launch-compact"
+            onClick={() => {
+              const pkg = libPackage.trim() || libLang;
+              void memoryApi
+                .add(root ?? "", {
+                  title: `Libreria ${libLang.toUpperCase()}: ${pkg}`,
+                  content: `Riferimento ${libLang} per ${pkg}. Usa le convenzioni idiomatiche di ${libLang} e verifica le dipendenze prima di generare codice.`,
+                  tags: ["library", libLang, pkg],
+                })
+                .then(() => {
+                  setLibStatus(`Salvata in memoria AI: ${pkg} (${libLang})`);
+                  return refreshMemory();
+                })
+                .catch((err) => setError(err instanceof Error ? err.message : String(err)));
+            }}
+          />
+          <LaunchButton
+            label="Installa nel Progetto"
+            className="gf-launch-compact"
+            onClick={() => {
+              const pkg = libPackage.trim();
+              if (!pkg) {
+                setLibStatus("Inserisci il nome del pacchetto da installare.");
+                return;
+              }
+              if (!root) {
+                setLibStatus("Apri prima un progetto per installare pacchetti.");
+                return;
+              }
+              const cmd =
+                libLang === "java"
+                  ? `mvn dependency:get -Dartifact=${pkg}`
+                  : libLang === "python"
+                    ? `pip install ${pkg}`
+                    : libLang === "rust"
+                      ? `cargo add ${pkg}`
+                      : `npm install ${pkg}`;
+              setLibStatus(`Installazione: ${cmd}…`);
+              void invoke("terminal_exec", { command: cmd, cwd: root })
+                .then(() => setLibStatus(`Installato: ${pkg}`))
+                .catch((err) => setLibStatus(`Errore installazione: ${err instanceof Error ? err.message : String(err)}`));
+            }}
+          />
+        </div>
+
+        {libStatus ? <p className="kiri-knowledge-status">{libStatus}</p> : null}
+      </section>
     </div>
   );
 }

@@ -230,7 +230,7 @@ impl LocalRuntimeManager {
             .map_err(|_| "Local runtime state is unavailable")?;
         if inner.status.state != RuntimeState::Ready {
             return Err(format!(
-                "GravityForge Local runtime is not ready ({:?})",
+                "Kiri Local runtime is not ready ({:?})",
                 inner.status.state
             ));
         }
@@ -378,7 +378,7 @@ fn bundled_profile(
     };
     if !profile_is_complete(root, profile) {
         return Err(format!(
-            "Bundled {backend:?} runtime is incomplete; reinstall GravityForge"
+            "Bundled {backend:?} runtime is incomplete; reinstall Kiri"
         ));
     }
     let directory = root.join(&profile.directory);
@@ -436,10 +436,10 @@ fn select_binary(
         .as_deref()
         .filter(|path| !path.trim().is_empty())
         .map(PathBuf::from)
-        .or_else(|| env::var_os("GRAVITYFORGE_LLAMA_SERVER").map(PathBuf::from))
+        .or_else(|| env::var_os("KIRI_LLAMA_SERVER").map(PathBuf::from))
         .filter(|path| path.is_file())
         .ok_or_else(|| {
-            "No compatible bundled runtime was found. Select a custom llama-server or set GRAVITYFORGE_LLAMA_SERVER for debugging."
+            "No compatible bundled runtime was found. Select a custom llama-server or set KIRI_LLAMA_SERVER for debugging."
                 .to_owned()
         })?;
     let directory = custom.parent().unwrap_or(Path::new(".")).to_path_buf();
@@ -1129,7 +1129,7 @@ mod tests {
     fn bundled_manifest_profiles_are_complete() {
         let root = source_runtime_root();
         let manifest = load_manifest(&root).unwrap();
-        assert_eq!(manifest.runtime_version, "gravityforge-local-runtime-1");
+        assert_eq!(manifest.runtime_version, "kiri-local-runtime-1");
         assert!(manifest
             .profiles
             .iter()

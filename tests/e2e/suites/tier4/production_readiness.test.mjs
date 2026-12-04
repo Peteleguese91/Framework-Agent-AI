@@ -25,7 +25,7 @@ export const tests = defineSuite([
     id: "F21-T4-02", tier: 4, feature: "F21", title: "Production build has a hardened desktop identity and CSP", tags: ["tier4", "release", "security"],
     async fn(ctx) {
       const config = JSON.parse(read(ctx, "src-tauri/tauri.conf.json"));
-      assert(config.productName === "GravityForge", "Unexpected product name");
+      assert(config.productName === "Kiri", "Unexpected product name");
       assert(/^([a-z0-9-]+\.){2,}[a-z0-9-]+$/.test(config.identifier), "Desktop identifier must be reverse-DNS");
       assert(config.app?.security?.csp?.includes("default-src 'self'"), "A restrictive CSP is required");
       assert(config.bundle?.active === true && config.bundle.targets.length > 0, "Desktop bundles must be enabled");

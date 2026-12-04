@@ -9,4 +9,4 @@ pub use linux::{default_shell, kill_foreground, kill_tree, prepare_exec};
 pub use windows::{default_shell, kill_foreground, kill_tree, prepare_exec};
 
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]
-compile_error!("GravityForge terminal currently supports Linux and Windows");
+compile_error!("Kiri terminal currently supports Linux and Windows");

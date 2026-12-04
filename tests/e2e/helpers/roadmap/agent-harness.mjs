@@ -75,7 +75,7 @@ function serializeToolDef(def) {
 
 export function createMockLlmTurnRunner(baseUrlV1, options = {}) {
   const {
-    model = "gravityforge-mock-agentic",
+    model = "kiri-mock-agentic",
     apiKey,
     toolChoice = "auto",
   } = options;

@@ -18,7 +18,7 @@ import {
   type VoiceStatus,
 } from "./types";
 
-const KEY = "gravityforge.voice.v1";
+const KEY = "kiri.voice.v1";
 const idle: VoiceStatus = { phase: "OFF", microphoneActive: false, playbackActive: false, error: null };
 const errorValue = (error: unknown) =>
   typeof error === "object" && error && "code" in error
@@ -177,7 +177,7 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
       // TTS can be checked independently from Whisper/STT configuration.
       await voiceApi.loadRuntime({ ...settings, sttEnabled: false, ttsEnabled: true });
       set({ status: { ...idle, phase: "SPEAKING", playbackActive: true } });
-      const message = settings.language === "it" ? "Sistema vocale GravityForge operativo." : "GravityForge voice system is online.";
+      const message = settings.language === "it" ? "Sistema vocale Kiri operativo." : "Kiri voice system is online.";
       set({ status: await voiceApi.speak(message, settings) });
     } catch (error) {
       set({ status: { ...idle, phase: "FAILED", error: errorValue(error) } });

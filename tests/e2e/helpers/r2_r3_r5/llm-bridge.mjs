@@ -237,7 +237,7 @@ function parseIncomingToolCalls(rawToolCalls) {
 /**
  * Create a faithful Tauri model_* IPC bridge targeting mock-llm-server.
  * IMPORTANT: Never silently strips top_k / repetition_penalty so tests genuinely verify
- * whether gravityforge's own TS or Rust code handles provider-safe serialization.
+ * whether kiri's own TS or Rust code handles provider-safe serialization.
  */
 export function createMockLlmTauriBridge(options) {
   const {

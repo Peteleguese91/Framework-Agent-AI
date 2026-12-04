@@ -1,14 +1,14 @@
-# GravityForge Local Runtime
+# Kiri Local Runtime
 
 Status: **IMPLEMENTED + STANDALONE RUNTIME CERTIFIED (Linux x86_64 CPU)**
 
-GravityForge owns a bundled `llama-server` child and exposes it through an ephemeral OpenAI-compatible endpoint on `127.0.0.1`. The chain remains `GravityForge → LocalRuntimeManager → llama-server → AgentEngine`; llama.cpp is not linked into the Rust process.
+Kiri owns a bundled `llama-server` child and exposes it through an ephemeral OpenAI-compatible endpoint on `127.0.0.1`. The chain remains `Kiri → LocalRuntimeManager → llama-server → AgentEngine`; llama.cpp is not linked into the Rust process.
 
 ## Lifecycle and ownership
 
 `STOPPED → STARTING → LOADING_MODEL → READY`
 
-Failures move to `FAILED`. Stop, window destruction, and application shutdown terminate and wait only for the `Child` created by GravityForge. The PID is recorded for status only; GravityForge never kills a process discovered by name or port. Arguments are passed as an array, the model path is data, and no shell interpolation is used.
+Failures move to `FAILED`. Stop, window destruction, and application shutdown terminate and wait only for the `Child` created by Kiri. The PID is recorded for status only; Kiri never kills a process discovered by name or port. Arguments are passed as an array, the model path is data, and no shell interpolation is used.
 
 The server always receives `--host 127.0.0.1` and a dynamically reserved port. No API key is needed for this internal loopback connection and no public listener is created.
 
@@ -20,7 +20,7 @@ Resolution is:
 
 1. compatible bundled runtime (default);
 2. custom executable when the advanced **Use custom llama-server** option is enabled;
-3. `GRAVITYFORGE_LLAMA_SERVER` when custom mode is enabled and no selected path is valid;
+3. `KIRI_LLAMA_SERVER` when custom mode is enabled and no selected path is valid;
 4. structured error.
 
 There is deliberately no opportunistic `PATH` lookup. Ollama remains an independent optional provider.

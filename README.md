@@ -1,6 +1,6 @@
-# GravityForge
+# Kiri
 
-GravityForge is a local-first, standalone agentic desktop IDE. It is built with Tauri 2, React, TypeScript, and Rust. The model is a replaceable provider; orchestration, tools, memory, permissions, and workspace state belong to the application.
+Kiri is a local-first, standalone agentic desktop IDE. It is built with Tauri 2, React, TypeScript, and Rust. The model is a replaceable provider; orchestration, tools, memory, permissions, and workspace state belong to the application.
 
 ## Current state
 

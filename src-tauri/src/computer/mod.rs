@@ -1396,7 +1396,7 @@ mod real_tests {
             .notify_pointer_button(&session, 272, KeyState::Released)
             .await
             .expect("click up");
-        for ch in "GravityForge portal smoke test".chars() {
+        for ch in "Kiri portal smoke test".chars() {
             let sym = char_keysym(ch);
             remote
                 .notify_keyboard_keysym(&session, sym, KeyState::Pressed)

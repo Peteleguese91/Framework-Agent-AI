@@ -452,7 +452,7 @@ export function findRepoRoot(startDir = import.meta.dirname) {
     }
     const parent = path.dirname(current);
     if (parent === current) {
-      throw new Error(`Unable to locate GravityForge repository root from ${startDir}`);
+      throw new Error(`Unable to locate Kiri repository root from ${startDir}`);
     }
     current = parent;
   }
@@ -557,10 +557,10 @@ export async function probeSqlite() {
     const db = new DatabaseSync(":memory:");
     try {
       db.exec("CREATE VIRTUAL TABLE _probe_fts USING fts5(body);");
-      db.exec("INSERT INTO _probe_fts(body) VALUES ('gravityforge');");
-      const row = db.prepare("SELECT body FROM _probe_fts WHERE _probe_fts MATCH 'gravityforge'").get();
+      db.exec("INSERT INTO _probe_fts(body) VALUES ('kiri');");
+      const row = db.prepare("SELECT body FROM _probe_fts WHERE _probe_fts MATCH 'kiri'").get();
       result.nodeSqlite = true;
-      result.fts5 = row?.body === "gravityforge";
+      result.fts5 = row?.body === "kiri";
     } finally {
       db.close();
     }

@@ -89,7 +89,7 @@ export function TopBar() {
     return () => document.body.classList.remove("module-modal-open");
   }, [browserOpen, visionOpen, subagentsOpen, settingsOpen]);
 
-  const agentUnavailable = settings.provider === "gravityforge-local" && runtime?.capabilities?.agentMode === false;
+  const agentUnavailable = settings.provider === "kiri-local" && runtime?.capabilities?.agentMode === false;
   const menus: Record<MenuName, MenuItem[]> = {
     File: [
       { icon: "📂", label: "Open Project…", shortcut: "Ctrl+O", action: openProject },

@@ -1,5 +1,5 @@
 {
-  "name": "gravityforge-browser-worker",
+  "name": "kiri-browser-worker",
   "private": true,
   "type": "module",
   "main": "index.mjs",

@@ -21,7 +21,7 @@ const E2E_ROOT = import.meta.dirname;
 const SUITES_ROOT = path.join(E2E_ROOT, "suites");
 
 function printHelp() {
-  const text = `GravityForge Opaque-Box E2E Test Runner
+  const text = `Kiri Opaque-Box E2E Test Runner
 
 Usage:
   node --no-warnings tests/e2e/runner.mjs [options]
@@ -270,7 +270,7 @@ async function handleVerifySuite(opts) {
   if (opts.json) {
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   } else {
-    process.stdout.write("=== GravityForge E2E Suite Verification ===\n");
+    process.stdout.write("=== Kiri E2E Suite Verification ===\n");
     process.stdout.write(`Discovered test files : ${report.discoveredFiles}\n`);
     process.stdout.write(`Discovered test cases : ${report.counts.total} (threshold >= ${TIER_THRESHOLDS.totalMinimum})\n`);
     process.stdout.write(

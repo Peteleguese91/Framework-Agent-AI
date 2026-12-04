@@ -5,7 +5,7 @@ import { runProcess } from "../../fixtures/workspace-sandbox.mjs";
 
 /**
  * Run `cargo metadata` for a given target triple (WITHOUT --offline) and extract
- * the resolved package graph plus gravityforge's direct dependency edges.
+ * the resolved package graph plus kiri's direct dependency edges.
  */
 export async function getCargoPlatformMetadata(repoRoot, targetTriple, options = {}) {
   const { timeoutMs = 120_000 } = options;
@@ -35,21 +35,21 @@ export async function getCargoPlatformMetadata(repoRoot, targetTriple, options =
   const metadata = JSON.parse(res.stdout);
   const packages = Array.isArray(metadata.packages) ? metadata.packages : [];
   const packageMap = new Map(packages.map((p) => [p.name, p]));
-  const gravityforgePkg =
-    packages.find((p) => p.name === "gravityforge") ??
+  const kiriPkg =
+    packages.find((p) => p.name === "kiri") ??
     packages.find((p) => p.manifest_path === manifestPath);
 
   const nodes = Array.isArray(metadata.resolve?.nodes) ? metadata.resolve.nodes : [];
-  const gravityforgeNode = gravityforgePkg
-    ? nodes.find((n) => n.id === gravityforgePkg.id)
+  const kiriNode = kiriPkg
+    ? nodes.find((n) => n.id === kiriPkg.id)
     : null;
 
   const pkgById = new Map(packages.map((p) => [p.id, p]));
-  const gravityforgeDirectDeps = [];
-  if (gravityforgeNode && Array.isArray(gravityforgeNode.deps)) {
-    for (const dep of gravityforgeNode.deps) {
+  const kiriDirectDeps = [];
+  if (kiriNode && Array.isArray(kiriNode.deps)) {
+    for (const dep of kiriNode.deps) {
       const targetPkg = pkgById.get(dep.pkg);
-      gravityforgeDirectDeps.push({
+      kiriDirectDeps.push({
         name: targetPkg?.name ?? dep.name,
         externName: dep.name,
         pkgId: dep.pkg,
@@ -62,9 +62,9 @@ export async function getCargoPlatformMetadata(repoRoot, targetTriple, options =
     metadata,
     packages,
     packageMap,
-    gravityforgePkg,
-    gravityforgeNode,
-    gravityforgeDirectDeps,
+    kiriPkg,
+    kiriNode,
+    kiriDirectDeps,
   };
 }
 

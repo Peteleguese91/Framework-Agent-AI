@@ -10,7 +10,7 @@ readonly CPU_SHA="f6d25dde8f51133143d1453da4fd5f73b145127177612a283bf7995957af33
 readonly VULKAN_SHA="632c4e98feba2b94407a2130e3133e0c3aefb0ea1ab41337e926d8bfafdd0b74"
 readonly ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly DEST="${ROOT}/src-tauri/binaries/runtime/linux/x86_64"
-readonly CACHE="${TMPDIR:-/tmp}/gravityforge-llama-${VERSION}"
+readonly CACHE="${TMPDIR:-/tmp}/kiri-llama-${VERSION}"
 
 mkdir -p "${CACHE}" "${DEST}"
 

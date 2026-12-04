@@ -147,7 +147,7 @@ CREATE VIRTUAL TABLE IF NOT EXISTS memory_chunks USING fts5(
 );
 `;
 
-export function initGravityForgeSchema(dbSandbox) {
+export function initKiriSchema(dbSandbox) {
   dbSandbox.exec(SCHEMA_SQL);
   const now = Date.now();
   dbSandbox.run(

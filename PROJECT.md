@@ -1,7 +1,7 @@
-# Project: GravityForge
+# Project: Kiri
 
 ## Overview
-GravityForge is a cross-platform (Linux Fedora/Nobara KDE Plasma Wayland + GNOME/X11, and Windows 10/11) desktop AI workspace built with Tauri v2 (Rust backend) and React 19 + TypeScript (frontend). This project applies all security, context, planning, and SQLite persistence fixes (R1), implements multimodal vision, cross-platform computer control, and all 7 roadmap modules (R2), adds multi-model local/cloud support with automatic agentic vs non-agentic detection (R3), redesigns the UI around simplicity with a startup voice-reactive neural network visualizer (R4), and upgrades the voice department for low-latency cross-platform speech interaction (R5).
+Kiri is a cross-platform (Linux Fedora/Nobara KDE Plasma Wayland + GNOME/X11, and Windows 10/11) desktop AI workspace built with Tauri v2 (Rust backend) and React 19 + TypeScript (frontend). This project applies all security, context, planning, and SQLite persistence fixes (R1), implements multimodal vision, cross-platform computer control, and all 7 roadmap modules (R2), adds multi-model local/cloud support with automatic agentic vs non-agentic detection (R3), redesigns the UI around simplicity with a startup voice-reactive neural network visualizer (R4), and upgrades the voice department for low-latency cross-platform speech interaction (R5).
 
 **Integrity Constraint:** All core logic MUST be original — NO copying code from existing open-source projects.
 
@@ -39,7 +39,7 @@ Every feature from Phase 0 Survey and `ORIGINAL_REQUEST.md` is assigned to a mil
 | F7 | Multi-Instance AgentEngine Registry | Replace singleton `engine` in `agentStore.ts` with `Map<taskId, AgentEngine>` for concurrent tasks & sub-agents | M1 | R2 hook, Survey E1 |
 | F8 | Multimodal `ChatMessage` & Screenshot | Text+image content parts in Rust/TS `ChatMessage`; `computer.screenshot` produces resized base64 data URL (`modelVisible: true`) | M2 | R2, Survey E1/E2 |
 | F9 | Cross-Platform Computer Control | Linux (Wayland portal/KDE/GNOME/X11) + Windows 10/11 (Win32 `SendInput`, capture, window ops); `ashpd` Linux-gated | M2 | R2, Survey E2 |
-| F10 | Multi-Model Local & Cloud Support | Expose `gravityforge-local`, `ollama`, `lm-studio`, `openai-compatible` (cloud) with per-profile API keys & provider-safe payloads | M2 | R3, Survey E1/E2 |
+| F10 | Multi-Model Local & Cloud Support | Expose `kiri-local`, `ollama`, `lm-studio`, `openai-compatible` (cloud) with per-profile API keys & provider-safe payloads | M2 | R3, Survey E1/E2 |
 | F11 | Agentic vs Non-Agentic Detection | Automatic `model_probe_capabilities` across local & cloud providers + coherent dual-mode handling | M2 | R3, Survey E1/E2 |
 | F12 | Fast Cross-Platform Voice Pipeline | `cpal` Linux/Windows audio, resident STT, sentence-streaming TTS, no duplicate resample, no mandatory 5s startup mic test, latency benchmark | M3 | R5, Survey E2 |
 | F13 | Live Voice Audio Telemetry | 30–60 Hz `voice-audio-level` (`mic` & `tts` RMS/peak/frequency bands) emitted for UI visualizer | M3 | R4/R5, Survey E2/E3 |

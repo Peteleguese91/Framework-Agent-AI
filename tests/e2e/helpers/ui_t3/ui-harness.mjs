@@ -45,7 +45,7 @@ export function assertNoMethodShorthand(commands = {}) {
 }
 
 /**
- * Contract-accurate Tauri v2 command mocks matching GravityForge TypeScript types
+ * Contract-accurate Tauri v2 command mocks matching Kiri TypeScript types
  * (`src/models/localRuntime.ts`, `src/voice/types.ts`, `src/computer/computerApi.ts`,
  * `src/project/workspaceApi.ts`, `src/storage/sqliteClient.ts`, and M4 defaults).
  * All handlers are strictly arrow functions (never ES6 method shorthand).
@@ -196,7 +196,7 @@ export function createContractCommands(options = {}) {
     }),
 
     model_set_api_key: () => null,
-    model_list_models: () => [{ id: "mock-agentic-model", ownedBy: "gravityforge-mock" }],
+    model_list_models: () => [{ id: "mock-agentic-model", ownedBy: "kiri-mock" }],
     model_health_check: () => null,
     model_chat: () => ({
       message: { role: "assistant", content: "Mock assistant response", toolCalls: [] },
@@ -390,7 +390,7 @@ export function createContractCommands(options = {}) {
       createdAt: Date.now(),
     }),
     db_query_audit: () => [],
-    db_get_setting: (args) => (args?.key === "gravityforge.first-run.v1" ? "complete" : null),
+    db_get_setting: (args) => (args?.key === "kiri.first-run.v1" ? "complete" : null),
     db_set_setting: () => null,
     db_save_provider_profile: () => null,
     db_list_provider_profiles: () => [],
@@ -503,17 +503,17 @@ async function startNodeCommandBridge(ctx, nodeCommands) {
 /**
  * Create a contract-safe browser init script wrapping `createTauriBrowserInitScript`.
  */
-export function createGravityForgeInitScript(options = {}) {
+export function createKiriInitScript(options = {}) {
   const {
     commands = {},
-    seedLocalStorage = { "gravityforge.first-run.v1": "complete" },
+    seedLocalStorage = { "kiri.first-run.v1": "complete" },
     platform = "linux",
     agentReady = true,
     voiceReady = true,
   } = options;
 
   const coldStartOverrides =
-    seedLocalStorage && seedLocalStorage["gravityforge.first-run.v1"] === "complete"
+    seedLocalStorage && seedLocalStorage["kiri.first-run.v1"] === "complete"
       ? {}
       : { db_get_setting: () => null };
 
@@ -533,14 +533,14 @@ export function createGravityForgeInitScript(options = {}) {
 }
 
 /**
- * Mount the GravityForge UI in a headless Chrome CDP session over Vite,
+ * Mount the Kiri UI in a headless Chrome CDP session over Vite,
  * registering LIFO cleanup (browser.close before vite.stop) on `ctx`.
  */
 export async function mountUiSession(ctx, options = {}) {
   const {
     commands = {},
     nodeCommands = null,
-    seedLocalStorage = { "gravityforge.first-run.v1": "complete" },
+    seedLocalStorage = { "kiri.first-run.v1": "complete" },
     platform = "linux",
     agentReady = true,
     voiceReady = true,
@@ -560,7 +560,7 @@ export async function mountUiSession(ctx, options = {}) {
   ctx.registerCleanup(() => vite.stop());
 
   const bridgedCommands = nodeCommands ? await startNodeCommandBridge(ctx, nodeCommands) : {};
-  const initScript = createGravityForgeInitScript({
+  const initScript = createKiriInitScript({
     commands: { ...commands, ...bridgedCommands },
     seedLocalStorage,
     platform,

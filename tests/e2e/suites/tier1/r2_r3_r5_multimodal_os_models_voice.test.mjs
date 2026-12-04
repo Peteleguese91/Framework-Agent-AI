@@ -403,10 +403,10 @@ export const tests = defineSuite([
 
       const winMeta = await getCargoPlatformMetadata(ctx.repoRoot, "x86_64-pc-windows-msvc");
       assert(!winMeta.packageMap.has("ashpd"), "ashpd must NOT appear in Windows dependency graph");
-      const winDirectNames = winMeta.gravityforgeDirectDeps.map((d) => d.name);
+      const winDirectNames = winMeta.kiriDirectDeps.map((d) => d.name);
       assert(
         winDirectNames.some((n) => n === "windows" || n === "windows-sys" || n === "winapi"),
-        `gravityforge direct Windows dependencies must include a Win32 crate (found: ${winDirectNames.join(", ")})`
+        `kiri direct Windows dependencies must include a Win32 crate (found: ${winDirectNames.join(", ")})`
       );
     },
   },
@@ -738,7 +738,7 @@ createRoot(document.getElementById("root")!).render(<Harness />);
       });
 
       const ids = mod.provider.providerRegistry.list().map((p) => p.id);
-      for (const expected of ["gravityforge-local", "ollama", "lm-studio", "openai-compatible"]) {
+      for (const expected of ["kiri-local", "ollama", "lm-studio", "openai-compatible"]) {
         assertIncludes(ids, expected);
         const parsed = mod.types.providerSettingsSchema.parse({
           ...mod.types.DEFAULT_SETTINGS,
@@ -827,7 +827,7 @@ createRoot(document.getElementById("root")!).render(<Harness />);
     id: "F10-T1-03",
     tier: 1,
     feature: "F10",
-    title: "Local providers (gravityforge-local, ollama, lm-studio) support model discovery, health check, OpenAI SSE & Ollama NDJSON streaming",
+    title: "Local providers (kiri-local, ollama, lm-studio) support model discovery, health check, OpenAI SSE & Ollama NDJSON streaming",
     tags: ["f10", "ollama", "lm-studio", "streaming", "r3"],
     timeoutMs: 120_000,
     async fn(ctx) {
@@ -918,8 +918,8 @@ createRoot(document.getElementById("root")!).render(<Harness />);
       assert(!JSON.stringify(profiles).includes(secret), "Raw API key must never appear in ProviderProfile list");
       assert(!JSON.stringify(storage.dump()).includes(secret), "Raw API key must never be stored in localStorage");
 
-      const modelWrites = storage.getLog().filter((e) => e.op === "setItem" && e.key === "gravityforge.models.v1");
-      assertEqual(modelWrites.length, 0, "useModelStore must persist profiles via SQLite, not gravityforge.models.v1 localStorage");
+      const modelWrites = storage.getLog().filter((e) => e.op === "setItem" && e.key === "kiri.models.v1");
+      assertEqual(modelWrites.length, 0, "useModelStore must persist profiles via SQLite, not kiri.models.v1 localStorage");
 
       const cargoRes = await runCargoTest({
         repoRoot: ctx.repoRoot,
@@ -986,7 +986,7 @@ createRoot(document.getElementById("root")!).render(<Harness />);
           (o) => o.value
         )
       );
-      for (const expectedProvider of ["gravityforge-local", "ollama", "lm-studio", "openai-compatible"]) {
+      for (const expectedProvider of ["kiri-local", "ollama", "lm-studio", "openai-compatible"]) {
         assertIncludes(optionValues, expectedProvider, `Provider selector missing '${expectedProvider}'`);
       }
 
@@ -1273,7 +1273,7 @@ createRoot(document.getElementById("root")!).render(<Harness />);
     title: "Dual-mode agentic execution: AgentEngine + ProviderTurnRunner executes fs.read tool loop against agentic mock-llm-server to COMPLETED",
     tags: ["f11", "agent", "tools", "r3"],
     async fn(ctx) {
-      const sb = await ctx.createSandbox({ files: { "README.md": "GravityForge E2E Readme" } });
+      const sb = await ctx.createSandbox({ files: { "README.md": "Kiri E2E Readme" } });
       const srv = await startMockLlmServer({ mode: "agentic" });
       ctx.registerCleanup(() => srv.close());
 
@@ -1287,7 +1287,7 @@ createRoot(document.getElementById("root")!).render(<Harness />);
             },
           ],
         },
-        { content: "README contains: GravityForge E2E Readme." }
+        { content: "README contains: Kiri E2E Readme." }
       );
 
       const { mod, tauri } = await bundleTsModules(ctx, sb, {
@@ -1301,7 +1301,7 @@ createRoot(document.getElementById("root")!).render(<Harness />);
       createMockLlmTauriBridge({ baseUrl: `${srv.url}/v1`, tauri });
       tauri.setCommand("filesystem_tool", () => ({
         operation: "read",
-        content: "GravityForge E2E Readme",
+        content: "Kiri E2E Readme",
         metadata: {
           kind: "file",
           size: 23,
@@ -1326,7 +1326,7 @@ createRoot(document.getElementById("root")!).render(<Harness />);
 
       const task = await engine.run();
       assertEqual(task.status, "COMPLETED");
-      assertIncludes(task.finalResult || "", "GravityForge E2E Readme");
+      assertIncludes(task.finalResult || "", "Kiri E2E Readme");
       assert(srv.getRequests().some((r) => r.hasTools === true));
     },
   },
@@ -1337,7 +1337,7 @@ createRoot(document.getElementById("root")!).render(<Harness />);
     title: "Dual-mode non-agentic execution: useAgentStore.start() completes coherently with zero errors and zero tools / tool_choice: required sent",
     tags: ["f11", "non-agentic", "agentStore", "r3"],
     async fn(ctx) {
-      const sb = await ctx.createSandbox({ files: { "README.md": "GravityForge E2E" } });
+      const sb = await ctx.createSandbox({ files: { "README.md": "Kiri E2E" } });
       const srv = await startMockLlmServer({ mode: "non-agentic", nonAgenticTextOnly: false });
       ctx.registerCleanup(() => srv.close());
 
@@ -1574,7 +1574,7 @@ createRoot(document.getElementById("root")!).render(<Harness />);
           agentStore: "src/agent/agentStore.ts",
         },
         {
-          initialStorage: { "gravityforge.models.v1": JSON.stringify(STREAMING_MODEL_SEED) },
+          initialStorage: { "kiri.models.v1": JSON.stringify(STREAMING_MODEL_SEED) },
           commands: {
             ...createVoiceNodeMocks(),
             model_stream_chat: () => "req-tts-stream-1",
@@ -1630,7 +1630,7 @@ createRoot(document.getElementById("root")!).render(<Harness />);
       assertEqual(tools.espeakNg.available, true, "espeak-ng must be installed on test host");
 
       const t0 = performance.now();
-      const wav = await generateSpeechWav({ text: "GravityForge voice latency benchmark." });
+      const wav = await generateSpeechWav({ text: "Kiri voice latency benchmark." });
       const elapsedMs = performance.now() - t0;
 
       assertEqual(wav.header.isValidPcmWav, true);

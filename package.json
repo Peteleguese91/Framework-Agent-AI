@@ -1,5 +1,5 @@
 {
-  "name": "gravityforge",
+  "name": "kiri",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -18,6 +18,8 @@
     "build:windows": "tauri build --targets nsis,msi"
   },
   "dependencies": {
+    "@iconify-json/flat-color-icons": "^1.2.3",
+    "@iconify/react": "^6.0.4",
     "@monaco-editor/react": "^4.7.0",
     "@tauri-apps/api": "^2.8.0",
     "@tauri-apps/plugin-dialog": "^2.4.0",

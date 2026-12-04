@@ -360,7 +360,7 @@ fn atomic_write(root: &Path, relative: &Path, content: &str) -> Result<FileStat,
     }
     let parent = target.parent().ok_or("Invalid target")?;
     let temp = parent.join(format!(
-        ".gravityforge-{}.tmp",
+        ".kiri-{}.tmp",
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
@@ -712,7 +712,7 @@ mod tests {
         assert!(!fs::read_dir(&root).unwrap().flatten().any(|e| e
             .file_name()
             .to_string_lossy()
-            .starts_with(".gravityforge-")));
+            .starts_with(".kiri-")));
         assert_eq!(
             rename_path(&root, Path::new("note.txt"), "renamed.txt").unwrap(),
             "renamed.txt"
@@ -728,7 +728,7 @@ mod tests {
         let config = tempfile::tempdir().unwrap();
         fs::write(project.path().join("README.md"), "hello").unwrap();
         let legacy_json = config.path().join("workspace.json");
-        let db_path = config.path().join("gravityforge.sqlite");
+        let db_path = config.path().join("kiri.sqlite");
 
         {
             let db = crate::db::DbState::open_at(&db_path).unwrap();
@@ -753,7 +753,7 @@ mod tests {
         let config = tempfile::tempdir().unwrap();
         let canonical = project.path().canonicalize().unwrap();
         let legacy_json = config.path().join("workspace.json");
-        let db_path = config.path().join("gravityforge.sqlite");
+        let db_path = config.path().join("kiri.sqlite");
 
         let legacy_payload = serde_json::json!({
             "workspaceRoot": canonical.to_string_lossy(),

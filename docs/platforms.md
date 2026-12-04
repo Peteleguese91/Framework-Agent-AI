@@ -1,6 +1,6 @@
 # Platform policy
 
-GravityForge's primary development, test, UX, and release platform is Nobara Linux (Fedora based). Windows 11 is a secondary supported platform. A Windows toolchain failure does not block Linux feature work or a Linux phase certificate.
+Kiri's primary development, test, UX, and release platform is Nobara Linux (Fedora based). Windows 11 is a secondary supported platform. A Windows toolchain failure does not block Linux feature work or a Linux phase certificate.
 
 ## Shared boundaries
 

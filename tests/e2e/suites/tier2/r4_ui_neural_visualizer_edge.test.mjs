@@ -215,8 +215,8 @@ export const tests = defineSuite([
         ctx,
         {
           seedLocalStorage: {
-            "gravityforge.first-run.v1": "complete",
-            "gravityforge.models.v1": seededSettings,
+            "kiri.first-run.v1": "complete",
+            "kiri.models.v1": seededSettings,
           },
           commands: {
             db_list_provider_profiles: () => [

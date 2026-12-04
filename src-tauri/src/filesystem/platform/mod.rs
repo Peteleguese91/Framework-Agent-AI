@@ -9,4 +9,4 @@ pub use linux::move_no_replace;
 pub use windows::move_no_replace;
 
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]
-compile_error!("GravityForge filesystem tools currently support Linux and Windows");
+compile_error!("Kiri filesystem tools currently support Linux and Windows");

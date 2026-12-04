@@ -1,13 +1,13 @@
 [package]
-name = "gravityforge"
+name = "kiri"
 version = "0.1.0"
 description = "Local-first agentic development environment"
-authors = ["GravityForge contributors"]
+authors = ["Kiri contributors"]
 edition = "2021"
 rust-version = "1.77.2"
 
 [lib]
-name = "gravityforge_lib"
+name = "kiri_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

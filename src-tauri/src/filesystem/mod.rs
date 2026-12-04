@@ -845,7 +845,7 @@ fn copy_path(root: &Path, from: &str, to: &str, recursive: bool) -> FsResult<Str
             .map_err(|error| FsError::from(error.error))?;
     } else if source.is_dir() {
         let staging = tempfile::Builder::new()
-            .prefix(".gravityforge-copy-")
+            .prefix(".kiri-copy-")
             .tempdir_in(parent)?;
         let mut count = 0;
         let mut total = 0;

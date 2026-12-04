@@ -2,11 +2,13 @@ import { useEffect, useState } from "react";
 import { useMiniKiriStore } from "../state/miniKiriStore";
 import { useModelStore } from "../../models/modelStore";
 import { useVoiceStore } from "../../voice/voiceStore";
+import { useEditorStore } from "../../editor/editorStore";
 
 const PORTAL_SIZE = 64;
 const PORTAL_HALF = PORTAL_SIZE / 2;
 
 export function MiniKiriScanner() {
+  const activePath = useEditorStore((s) => s.activePath);
   const isActive = useMiniKiriStore((s) => s.isActive);
   const mode = useMiniKiriStore((s) => s.mode);
   const selectionBounds = useMiniKiriStore((s) => s.selectionBounds);
@@ -17,6 +19,8 @@ export function MiniKiriScanner() {
     width: typeof window !== "undefined" ? window.innerWidth : 1280,
     height: typeof window !== "undefined" ? window.innerHeight : 720,
   });
+  const [customPos, setCustomPos] = useState<{ x: number; y: number } | null>(null);
+  const [locked, setLocked] = useState(false);
 
   useEffect(() => {
     const onResize = () => {
@@ -26,18 +30,18 @@ export function MiniKiriScanner() {
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  if (!isActive) return null;
+  if (!isActive || !activePath) return null;
 
   const isScanning = mode === "scanning" && selectionBounds !== null;
 
   const idleX = Math.max(24, Math.min(viewport.width - 390, viewport.width * 0.64));
   const idleY = Math.max(72, viewport.height - 118);
 
-  let portalX = idleX;
-  let portalY = idleY;
-  let beamTargetX = idleX;
+  let portalX = customPos ? customPos.x : idleX;
+  let portalY = customPos ? customPos.y : idleY;
+  let beamTargetX = portalX;
 
-  if (isScanning && selectionBounds) {
+  if (isScanning && selectionBounds && !locked) {
     const preferredRight = selectionBounds.left + selectionBounds.width + 44;
     const fitsRight = preferredRight + PORTAL_SIZE + 24 <= viewport.width;
     if (fitsRight) {
@@ -55,8 +59,33 @@ export function MiniKiriScanner() {
   const portalCenterY = portalY + PORTAL_HALF;
   const boxWidth = selectionBounds ? Math.max(selectionBounds.width, 120) : 0;
 
+  const handlePortalMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (locked) return;
+    if ((e.target as HTMLElement).closest("button")) return;
+    e.preventDefault();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const origX = portalX;
+    const origY = portalY;
+
+    const onMove = (ev: MouseEvent) => {
+      setCustomPos({
+        x: Math.min(Math.max(8, origX + (ev.clientX - startX)), viewport.width - PORTAL_SIZE - 8),
+        y: Math.min(Math.max(48, origY + (ev.clientY - startY)), viewport.height - PORTAL_SIZE - 8),
+      });
+    };
+
+    const onUp = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  };
+
   return (
-    <div className="mini-kiri-scanner-layer" aria-hidden="true">
+    <div className="mini-kiri-scanner-layer">
       {isScanning && selectionBounds ? (
         <svg
           className="mini-kiri-beam-svg"
@@ -123,7 +152,33 @@ export function MiniKiriScanner() {
         style={{
           transform: `translate3d(${Math.round(portalX)}px, ${Math.round(portalY)}px, 0)`,
         }}
+        onMouseDown={handlePortalMouseDown}
       >
+        <button
+          type="button"
+          onClick={() => setLocked((v) => !v)}
+          title={locked ? "Sblocca Mini Kiri" : "Blocca posizione Mini Kiri"}
+          aria-label={locked ? "Sblocca Mini Kiri" : "Blocca Mini Kiri"}
+          style={{
+            position: "absolute",
+            top: -6,
+            right: -6,
+            zIndex: 5,
+            width: 22,
+            height: 22,
+            borderRadius: "50%",
+            border: "1px solid rgba(56, 189, 248, 0.5)",
+            background: "rgba(11, 17, 32, 0.9)",
+            color: "#fff",
+            fontSize: 11,
+            display: "grid",
+            placeItems: "center",
+            cursor: "pointer",
+            padding: 0,
+          }}
+        >
+          {locked ? "🔒" : "🔓"}
+        </button>
         {isSpeaking ? (
           <span className="mini-kiri-balloon" aria-hidden="true">
             <i />

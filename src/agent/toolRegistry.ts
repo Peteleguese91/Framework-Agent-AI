@@ -93,7 +93,7 @@ tools.push(
   },
 );
 
-const roadmapTool=(name:string,risk:AgentRisk,handler:AgentTool["handler"]):AgentTool=>({name,description:`GravityForge ${name} capability.`,schema:z.record(z.string(),z.unknown()),parameters:{type:"object",additionalProperties:true},risk:()=>risk,definitionRisk:risk==="SAFE"?"READ":"WRITE",allowedActors:["AGENT"],timeoutMs:60_000,handler});
+const roadmapTool=(name:string,risk:AgentRisk,handler:AgentTool["handler"]):AgentTool=>({name,description:`Kiri ${name} capability.`,schema:z.record(z.string(),z.unknown()),parameters:{type:"object",additionalProperties:true},risk:()=>risk,definitionRisk:risk==="SAFE"?"READ":"WRITE",allowedActors:["AGENT"],timeoutMs:60_000,handler});
 tools.push(
   roadmapTool("git.status","SAFE",()=>invoke("git_status")),
   roadmapTool("git.diff","SAFE",(value)=>invoke("git_diff",value as Record<string,unknown>)),

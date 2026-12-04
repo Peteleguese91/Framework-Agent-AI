@@ -129,7 +129,13 @@ export function MiniKiri() {
     >
       <div className="mini-kiri-header">
         <span className="mini-kiri-brand">
-          <KiriLogo size={16} />
+          <span
+            className={`mini-kiri-orb${isSpeaking ? " is-speaking" : ""}${listening ? " is-listening" : ""}`}
+            aria-hidden="true"
+          >
+            <i />
+            <i />
+          </span>
           <span className={`mini-kiri-waves${isSpeaking ? " is-speaking" : ""}`} aria-hidden="true">
             <i />
             <i />

@@ -72,7 +72,7 @@ export async function connectStdioMcp(options: StdioOptions) {
     child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
   });
   child.once("exit", () => { for (const waiter of pending.values()) waiter.reject(new Error("MCP stdio process exited")); pending.clear(); });
-  await request("initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "GravityForge", version: "1.0.0" } });
+  await request("initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "Kiri", version: "1.0.0" } });
   child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized", params: {} })}\n`);
   return {
     pid: child.pid,

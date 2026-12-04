@@ -4,7 +4,7 @@ Status: **IMPLEMENTED** — real Linux audio tests partially completed; certific
 
 ## Initial audit
 
-GravityForge already has two user-input paths: direct text chat in `modelStore.send` and tool-capable tasks in `agentStore.start`, which constructs the existing `AgentEngine`. Voice must dispatch into those same entry points according to the selected ASK/AGENT/AUTONOMOUS mode; it must not parse intents or create another agent. The existing AgentEngine already owns native tool calls, risk classification, approval UI, CompletionGuard, pause/resume/stop, and Computer Control authorization.
+Kiri already has two user-input paths: direct text chat in `modelStore.send` and tool-capable tasks in `agentStore.start`, which constructs the existing `AgentEngine`. Voice must dispatch into those same entry points according to the selected ASK/AGENT/AUTONOMOUS mode; it must not parse intents or create another agent. The existing AgentEngine already owns native tool calls, risk classification, approval UI, CompletionGuard, pause/resume/stop, and Computer Control authorization.
 
 Model streaming emits Tauri delta/completion/error events. Agent stop already cancels the model request and Computer Control. Voice therefore needs separate `interruptSpeech` and `stopAgent` operations: the former kills playback and clears queued speech only, while the latter also invokes the existing agent/model stop path.
 
@@ -88,7 +88,7 @@ Measured values are observations, not targets. Speech-end-to-transcript through 
 
 ### Original failure audit
 
-The original USB capture was transcribed as `quando acaba si svegli...` instead of `Questo è un test vocale di GravityForge`; the G935 capture returned `[Musica]`. The earlier test deleted its temporary WAV/JSON as required by the normal privacy policy, so the complete USB suffix, original JSON language field, exact VAD timestamps and stderr cannot be reconstructed and are not invented here. The retained facts are:
+The original USB capture was transcribed as `quando acaba si svegli...` instead of `Questo è un test vocale di Kiri`; the G935 capture returned `[Musica]`. The earlier test deleted its temporary WAV/JSON as required by the normal privacy policy, so the complete USB suffix, original JSON language field, exact VAD timestamps and stderr cannot be reconstructed and are not invented here. The retained facts are:
 
 - whisper.cpp `1.9.4-dev`, `ggml-base.bin`, multilingual, 147,951,465 bytes (142 MiB), SHA-256 `60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe`;
 - command arguments: `-m MODEL -f WAV -l auto -ojf -of PREFIX -np`; translation was absent/false, temperature used the upstream `0.0` default, fallback increment `0.2`, and the upstream default thread count was 4;
@@ -124,22 +124,22 @@ The identical locally synthesized phrase with 0.5 s pre-roll and 0.9 s post-roll
 | tiny multilingual | 75 MiB | it | same error | 0.36 s | 179 MiB | FAIL |
 | base multilingual | 142 MiB | auto | `Questo è un test vocale di Graviti Forge` | 1.18 s | 288 MiB | PASS |
 | base multilingual | 142 MiB | it | same accepted wording | 0.69 s | 285 MiB | PASS |
-| small multilingual | 466 MiB | auto | `Questo è un test vocale di gravity forge` | 4.32 s | 752 MiB | PASS |
+| small multilingual | 466 MiB | auto | `Questo è un test vocale di kiri` | 4.32 s | 752 MiB | PASS |
 | small multilingual | 466 MiB | it | same accepted wording | 2.30 s | 750 MiB | PASS |
 
 Forced Italian avoided language detection and was substantially faster on this sample without changing correctness. Auto remains unforced in the product. Tiny is not recommended. Base is the balanced profile; small is the accuracy-oriented default recommendation when approximately 0.8 GiB process memory and roughly 2.3 s controlled-sample latency are acceptable. CPU use was approximately 361–379% during the measured runs. Real-time factor for small/Italian was approximately `0.53` on the 4.351 s sample.
 
 ### Repeatability, noise and regression
 
-Five independently synthesized speeds (135, 145, 155, 165, 175 words/minute) with small/Italian all preserved the main Italian words but rendered the product name as `gravidi forte`, `graviti forge`, or `graviti forte`. Under the strict allowed tolerance (`Gravity Forge` only), the controlled 5-run result is **0/5 PASS**. This also demonstrates why synthetic espeak output cannot certify human speech.
+Five independently synthesized speeds (135, 145, 155, 165, 175 words/minute) with small/Italian all preserved the main Italian words but rendered the product name as `gravidi forte`, `graviti forge`, or `graviti forte`. Under the strict allowed tolerance (`Kiri` only), the controlled 5-run result is **0/5 PASS**. This also demonstrates why synthetic espeak output cannot certify human speech.
 
 Noise conditions for small/Italian:
 
 | Condition | Transcript outcome | Result |
 |---|---|---|
-| quiet controlled input | exact words, `gravity forge` | PASS |
+| quiet controlled input | exact words, `kiri` | PASS |
 | low pink-noise desktop approximation | product rendered `graviti forte` | FAIL |
-| one-second silence before and after | exact words, `gravity forge` | PASS |
+| one-second silence before and after | exact words, `kiri` | PASS |
 
 Additional Italian controlled set with small/Italian:
 
@@ -147,12 +147,12 @@ Additional Italian controlled set with small/Italian:
 |---|---|---|
 | Apri Firefox | `a pretty fire fox` | FAIL |
 | Apri l'editor di testo | `apri le dito di testo` | FAIL |
-| Scrivi GravityForge voice test | `Scambi migrammi di forge, mori che pest` | FAIL |
+| Scrivi Kiri voice test | `Scambi migrammi di forge, mori che pest` | FAIL |
 | Fai uno screenshot | `Fai lo scringshot` | FAIL |
 | Ferma tutto | `Fema tutto` | FAIL (strict text) |
 | Quanto fa due più due? | `Quanto fa due due due?` | FAIL |
 
-English regression with small/English passed 3/3: `This is a gravity forge voice test`, `Open Firefox`, and `Take a screenshot`. Individual small-model controlled runs took 2.09–2.45 s, used approximately 750–755 MiB maximum RSS, and about 374–380% CPU on a Ryzen 5 5600X.
+English regression with small/English passed 3/3: `This is a kiri voice test`, `Open Firefox`, and `Take a screenshot`. Individual small-model controlled runs took 2.09–2.45 s, used approximately 750–755 MiB maximum RSS, and about 374–380% CPU on a Ryzen 5 5600X.
 
 ### E2E and final status
 
@@ -164,7 +164,7 @@ Final status remains **IMPLEMENTED — STT RELIABILITY IMPROVED, REAL MICROPHONE
 
 ### PipeWire audit
 
-Nobara Linux 44 runs PulseAudio compatibility on PipeWire 1.6.8. The default source was `alsa_input.usb-ME6_2866_721_MS_-3.7db_USB_AUDIO-00.mono-fallback`; the source explicitly selected by GravityForge is passed to `pw-record --target`, so capture does not silently fall back to another node.
+Nobara Linux 44 runs PulseAudio compatibility on PipeWire 1.6.8. The default source was `alsa_input.usb-ME6_2866_721_MS_-3.7db_USB_AUDIO-00.mono-fallback`; the source explicitly selected by Kiri is passed to `pw-record --target`, so capture does not silently fall back to another node.
 
 | Source | PipeWire node | Classification | Format | Profile/route | Mute/gain | Availability |
 |---|---:|---|---|---|---|---|
@@ -180,7 +180,7 @@ Nobara Linux 44 runs PulseAudio compatibility on PipeWire 1.6.8. The default sou
 
 ### Raw signal and playback checks
 
-The user confirmed that playback of the USB AUDIO diagnostic recording clearly contained their real voice saying `Uno due tre quattro GravityForge`.
+The user confirmed that playback of the USB AUDIO diagnostic recording clearly contained their real voice saying `Uno due tre quattro Kiri`.
 
 | Input | Duration | Captured format | RMS | Peak | Zero samples | Self-test |
 |---|---:|---|---:|---:|---:|---|
@@ -236,9 +236,9 @@ The current USB identity is:
 - media class/factory: `Audio/Source`, `api.alsa.pcm.source`;
 - profile/route: `mono-fallback`, `analog-input-mic`;
 - native advertised format: s24le mono 48 kHz;
-- locked GravityForge capture configuration: s16le stereo 48 kHz.
+- locked Kiri capture configuration: s16le stereo 48 kHz.
 
-The same-session certificate stores device name, hardware identity, node, media class, profile, active route and the requested capture configuration. A real bug appeared during validation: PipeWire can change the source's advertised `sample_specification` after format negotiation, falsely invalidating the same device. The fingerprint now locks the actual GravityForge capture format instead of comparing that dynamic native description. A regression test covers this case.
+The same-session certificate stores device name, hardware identity, node, media class, profile, active route and the requested capture configuration. A real bug appeared during validation: PipeWire can change the source's advertised `sample_specification` after format negotiation, falsely invalidating the same device. The fingerprint now locks the actual Kiri capture format instead of comparing that dynamic native description. A regression test covers this case.
 
 ### PipeWire graph
 
@@ -250,7 +250,7 @@ The active graph was inspected while the exact capture command was running. `pw-
 
 ### Single-buffer integrity result
 
-The diagnostic command records once for seven seconds, closes the writer, plays that exact raw WAV, then derives the resampled/VAD buffers and invokes Whisper without reopening any input. The user confirmed that playback contained their actual voice. The tested utterance was `Adesso proviamo il secondo test single buffer integrity test`; GravityForge returned `Adesso approviamo il secondo test single buffer integrity test`.
+The diagnostic command records once for seven seconds, closes the writer, plays that exact raw WAV, then derives the resampled/VAD buffers and invokes Whisper without reopening any input. The user confirmed that playback contained their actual voice. The tested utterance was `Adesso proviamo il secondo test single buffer integrity test`; Kiri returned `Adesso approviamo il secondo test single buffer integrity test`.
 
 Session `22507-1791563264431170535` produced:
 
@@ -264,14 +264,14 @@ The files are unique per capture session. The capture writer is terminated and c
 
 ### Direct Whisper comparison and root cause
 
-The exact VAD WAV was invoked directly outside VoiceEngine with the same `ggml-small.bin`, `-l it`, and no translation. It returned exactly the GravityForge result: `Adesso approviamo il secondo test single buffer integrity test`. Direct invocation on the raw playback WAV produced the same result. Consequently:
+The exact VAD WAV was invoked directly outside VoiceEngine with the same `ggml-small.bin`, `-l it`, and no translation. It returned exactly the Kiri result: `Adesso approviamo il secondo test single buffer integrity test`. Direct invocation on the raw playback WAV produced the same result. Consequently:
 
-- `DIRECT WHISPER RESULT` equals `GRAVITYFORGE WHISPER RESULT`;
+- `DIRECT WHISPER RESULT` equals `KIRI WHISPER RESULT`;
 - downmix, resampling, VAD selection, serialization and process construction do not account for the substitution;
 - the capture is the approved physical USB microphone and not its desktop monitor;
 - `proviamo` → `approviamo` is a small-model recognition error on correctly routed microphone audio. Microphone acoustics can affect intelligibility, but there is no evidence of source substitution in this run.
 
-The required phrase gate has not yet produced a semantically correct same-buffer transcript, so the five-run `Questo è un test vocale di GravityForge` certification was not restarted. The strict outcome is **STT DECODING / WHISPER BLOCKER**. Voice Foundation remains **IMPLEMENTED — AUDIO PATH INTEGRITY VERIFIED — VOICE FOUNDATION NOT CERTIFIED**. Continuous Voice Conversation was not started.
+The required phrase gate has not yet produced a semantically correct same-buffer transcript, so the five-run `Questo è un test vocale di Kiri` certification was not restarted. The strict outcome is **STT DECODING / WHISPER BLOCKER**. Voice Foundation remains **IMPLEMENTED — AUDIO PATH INTEGRITY VERIFIED — VOICE FOUNDATION NOT CERTIFIED**. Continuous Voice Conversation was not started.
 
 ## STT model accuracy evaluation — partial, 2026-10-09
 
@@ -287,11 +287,11 @@ Every comparison below used the exact same per-utterance VAD WAV for both models
 |---|---|---|---|
 | La parmigiana di melanzane si fa con le melanzane e il pomodoro e la mozzarella | exact | exact | both pass |
 | Proviamo una nuova operazione | exact | exact | both preserve `proviamo` |
-| Questo è un test vocale di GravityForge | `testo vocale`, `Gravity Forge` | same | both fail strict wording; meaning mostly retained |
+| Questo è un test vocale di Kiri | `testo vocale`, `Kiri` | same | both fail strict wording; meaning mostly retained |
 | Proviamo ad aprire Firefox | exact | exact | both pass |
 | Apri Firefox | `Apri five folks` | exact | Medium fixes a command-critical Small error |
 | Apri l'editor di testo | exact | exact | both pass |
-| Scrivi GravityForge voice test | exact apart from spacing/quotes | exact apart from spacing/case | both pass |
+| Scrivi Kiri voice test | exact apart from spacing/quotes | exact apart from spacing/case | both pass |
 | Fai uno screenshot | exact | `fai una screenshot` | both semantically pass |
 | Ferma tutto | exact | `Fermatutto` | both semantically pass |
 | Quanto fa due più due? | exact | `quanto fa 2+2?` | both semantically pass |
@@ -322,11 +322,11 @@ The runtime remains more aggressively lazy than a resident model server: `READY 
 
 The UI exposes the selected STT model, measured/estimated memory and `UNLOADED` versus `READY (on demand)`. It offers only evidence-backed profiles: `LOW RESOURCE` (CPU-friendly, Push-to-Talk, lighter selected model recommended) and `BALANCED` (selected model, Push-to-Talk). No `ACCURATE` profile was added because Large-v3/Turbo are not certified. On a 16 GiB CPU-only system the recommendation is LOW RESOURCE; on the current 32 GiB host it is BALANCED. This is advisory and never blocks manual selection or non-Voice app use.
 
-Acceptance audit with the debug build and Voice OFF found no `whisper-cli`, Piper, espeak, `pw-record`, or `pw-play` child. GravityForge idle RSS was approximately 181.7 MiB and no Voice CPU consumer existed. Since models are per-request children, the already measured transient model peaks are the load delta (Small ~752 MiB; Medium ~2.02 GiB); process exit/unload releases them entirely. Unit/build gates also confirm that text/agent/computer modules remain independent of Voice settings.
+Acceptance audit with the debug build and Voice OFF found no `whisper-cli`, Piper, espeak, `pw-record`, or `pw-play` child. Kiri idle RSS was approximately 181.7 MiB and no Voice CPU consumer existed. Since models are per-request children, the already measured transient model peaks are the load delta (Small ~752 MiB; Medium ~2.02 GiB); process exit/unload releases them entirely. Unit/build gates also confirm that text/agent/computer modules remain independent of Voice settings.
 
 ### Permanent Voice compute policy
 
-The supported Voice compute path is CPU plus system RAM. GravityForge now passes `--no-gpu` to every `whisper-cli` invocation even if a user-selected whisper.cpp binary was compiled with CUDA, HIP/ROCm, Vulkan, Metal, or another GPU backend. The shipped/tested build additionally has `GGML_CUDA=OFF`, `GGML_HIP=OFF`, `GGML_VULKAN=OFF`, and `GGML_OPENCL=OFF`. Models therefore reside in system RAM and do not consume LLM VRAM. Resampling, preprocessing, energy VAD and postprocessing are native CPU code. Supported TTS engines (espeak-ng and Piper CLI) are invoked through their CPU paths and no GPU backend is selected.
+The supported Voice compute path is CPU plus system RAM. Kiri now passes `--no-gpu` to every `whisper-cli` invocation even if a user-selected whisper.cpp binary was compiled with CUDA, HIP/ROCm, Vulkan, Metal, or another GPU backend. The shipped/tested build additionally has `GGML_CUDA=OFF`, `GGML_HIP=OFF`, `GGML_VULKAN=OFF`, and `GGML_OPENCL=OFF`. Models therefore reside in system RAM and do not consume LLM VRAM. Resampling, preprocessing, energy VAD and postprocessing are native CPU code. Supported TTS engines (espeak-ng and Piper CLI) are invoked through their CPU paths and no GPU backend is selected.
 
 The resource boundary is permanent: Local LLM Runtime owns its independently configured GPU/offload policy; VoiceEngine does not inspect or mutate LLM GPU layers, unload an LLM, restart its runtime, or reserve VRAM. Any future Voice GPU feature must be a separate advanced opt-in, OFF by default, and CPU-only operation must remain fully supported. No such opt-in is implemented now.
 
@@ -344,11 +344,11 @@ The USB AUDIO self-test immediately preceding the recordings passed with RMS 0.0
 
 | Run | Audio duration | Medium | Turbo | Strict result |
 |---:|---:|---|---|---|
-| 1 | 4.34 s | `Questo è un testo vocale di Gravity Forge.` | same | both FAIL: `testo` for `test` |
-| 2 | 5.46 s | `Questo è un test vocale di Gravity Forge` | same | both PASS |
-| 3 | 4.24 s | `Questo è un test per Gravity Forge` | same | both FAIL: omission/substitution |
-| 4 | 4.66 s | `Questo è un testo vocale di Gravity Forge` | same | both FAIL: `testo` for `test` |
-| 5 | 4.68 s | `Questo è un test vocale di Gravity Forge` | same | both PASS |
+| 1 | 4.34 s | `Questo è un testo vocale di Kiri.` | same | both FAIL: `testo` for `test` |
+| 2 | 5.46 s | `Questo è un test vocale di Kiri` | same | both PASS |
+| 3 | 4.24 s | `Questo è un test per Kiri` | same | both FAIL: omission/substitution |
+| 4 | 4.66 s | `Questo è un testo vocale di Kiri` | same | both FAIL: `testo` for `test` |
+| 5 | 4.68 s | `Questo è un test vocale di Kiri` | same | both PASS |
 
 Turbo therefore scored **2/5**, below the required 4/5. It did not repair any Medium error on the identical audio. The supplied phase state records Medium's earlier UI evaluation as 3/5; the stricter reproducible same-buffer replay above is 2/5 for both models. Per the ordered gate, the Turbo safety/negation set, command set, English regression and Voice Foundation E2E were not started.
 

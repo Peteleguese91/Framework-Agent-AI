@@ -4,6 +4,9 @@ import { VoicePanel } from "../../voice/VoicePanel";
 import { useModelStore } from "../../models/modelStore";
 import { useUiStore } from "../state/uiStore";
 import { KiriLogo } from "./KiriLogo";
+import { TechIcon } from "./TechIcon";
+import { LaunchButton } from "./LaunchButton";
+import { ThemeSwitch } from "./ThemeSwitch";
 
 interface SystemSettingsProps {
   onClose: () => void;
@@ -12,10 +15,10 @@ interface SystemSettingsProps {
 type SettingsTab = "general" | "ai" | "voice" | "memory";
 
 const MENU_ITEMS: Array<{ id: SettingsTab; icon: string; label: string; desc: string }> = [
-  { id: "general", icon: "🎨", label: "Generale", desc: "Aspetto, tema e layout" },
-  { id: "ai", icon: "🤖", label: "Assistente AI", desc: "Modello e intelligenza" },
-  { id: "voice", icon: "🎙️", label: "Voce e Audio", desc: "Microfono e parlato" },
-  { id: "memory", icon: "🧠", label: "Memoria", desc: "Contesto e strumenti" },
+  { id: "general", icon: "settings", label: "Generale", desc: "Aspetto, tema e layout" },
+  { id: "ai", icon: "electronics", label: "Assistente AI", desc: "Modello e intelligenza" },
+  { id: "voice", icon: "voice-presentation", label: "Voce e Audio", desc: "Microfono e parlato" },
+  { id: "memory", icon: "database", label: "Memoria", desc: "Contesto e strumenti" },
 ];
 
 export function SystemSettings({ onClose }: SystemSettingsProps) {
@@ -54,7 +57,7 @@ export function SystemSettings({ onClose }: SystemSettingsProps) {
                 className={`kiri-settings-nav-item${activeTab === item.id ? " is-active" : ""}`}
                 onClick={() => setActiveTab(item.id)}
               >
-                <span className="kiri-settings-nav-icon">{item.icon}</span>
+                <span className="kiri-settings-nav-icon"><TechIcon name={item.icon} size={22} /></span>
                 <span className="kiri-settings-nav-text">
                   <strong>{item.label}</strong>
                   <small>{item.desc}</small>
@@ -83,9 +86,12 @@ export function SystemSettings({ onClose }: SystemSettingsProps) {
                     <strong>Tema interfaccia</strong>
                     <p>Scegli tra tema scuro (riposante) e tema chiaro.</p>
                   </div>
-                  <button type="button" className="control-action" onClick={toggleTheme}>
-                    {theme === "dark" ? "Passa a tema chiaro" : "Passa a tema scuro"}
-                  </button>
+                  <ThemeSwitch
+                    isDark={theme === "dark"}
+                    onToggle={toggleTheme}
+                    size={13}
+                    title={theme === "dark" ? "Passa a tema chiaro" : "Passa a tema scuro"}
+                  />
                 </div>
 
                 <div className="kiri-settings-card">
@@ -93,13 +99,11 @@ export function SystemSettings({ onClose }: SystemSettingsProps) {
                     <strong>Modalità vista</strong>
                     <p>Passa tra l&apos;ambiente completo IDE e la vista solo Chat.</p>
                   </div>
-                  <button
-                    type="button"
-                    className="control-action"
+                  <LaunchButton
+                    label={layoutMode === "ide" ? "Passa a Chat" : "Passa a IDE"}
+                    className="gf-launch-compact"
                     onClick={() => setLayoutMode(layoutMode === "ide" ? "chat" : "ide")}
-                  >
-                    {layoutMode === "ide" ? "Passa a Chat" : "Passa a IDE"}
-                  </button>
+                  />
                 </div>
               </div>
             ) : null}
@@ -111,16 +115,14 @@ export function SystemSettings({ onClose }: SystemSettingsProps) {
                     <strong>Modello AI attivo</strong>
                     <p>Configura il provider, le chiavi API o i modelli locali per Kiri.</p>
                   </div>
-                  <button
-                    type="button"
-                    className="control-action"
+                  <LaunchButton
+                    label="Configura modello"
+                    className="gf-launch-compact"
                     onClick={() => {
                       onClose();
                       openModelSettings();
                     }}
-                  >
-                    Configura modello
-                  </button>
+                  />
                 </div>
               </div>
             ) : null}

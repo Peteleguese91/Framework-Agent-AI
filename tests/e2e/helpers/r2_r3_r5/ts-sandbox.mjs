@@ -389,7 +389,7 @@ export async function bundleTsModule(ctx, sb, entryRelPath, options = {}) {
  * and serve it via launchStaticServer for isolated Chrome CDP testing.
  */
 export async function bundleAndServeReactComponent(ctx, sb, tsxSource, options = {}) {
-  const { title = "GravityForge Component Harness", timeoutMs = 30_000 } = options;
+  const { title = "Kiri Component Harness", timeoutMs = 30_000 } = options;
 
   bundleSeq += 1;
   const uiDir = path.join(sb.root, `_ui_${bundleSeq}`);

@@ -71,7 +71,7 @@ async function checkContracts() {
   const strictReg = validateTestRegistry([t1], { strictThresholds: true });
   assertEqual(strictReg.valid, false);
 
-  assertIncludes("gravityforge", "forge");
+  assertIncludes("kiri", "forge");
   assertIncludes(["a", "b"], "b");
   assertMatches("F22-T1-01", /^F\d+-T[1-4]-\d+$/);
   await assertRejects(async () => {
@@ -120,7 +120,7 @@ async function checkMockLlm() {
     const chatTool = await probeHttp(`${llm.baseUrlV1}/chat/completions`, {
       method: "POST",
       body: {
-        model: "gravityforge-mock-agentic",
+        model: "kiri-mock-agentic",
         messages: [{ role: "user", content: "Square 12" }],
         tools: [{
           type: "function",
@@ -145,7 +145,7 @@ async function checkMockLlm() {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        model: "gravityforge-mock-agentic",
+        model: "kiri-mock-agentic",
         messages: [
           {
             role: "user",
@@ -263,7 +263,7 @@ async function checkMockMcp() {
       body: { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2024-11-05" } },
     });
     assertEqual(init.status, 200);
-    assertEqual(init.json?.result?.serverInfo?.name, "gravityforge-mock-mcp");
+    assertEqual(init.json?.result?.serverInfo?.name, "kiri-mock-mcp");
 
     const notif = await probeHttp(mcp.mcpUrl, {
       method: "POST",
@@ -315,7 +315,7 @@ async function checkMockMcp() {
       method: "POST",
       body: { jsonrpc: "2.0", id: 8, method: "resources/read", params: { uri: "mock://readme" } },
     });
-    assertIncludes(resRead.json?.result?.contents?.[0]?.text, "GravityForge");
+    assertIncludes(resRead.json?.result?.contents?.[0]?.text, "Kiri");
 
     assert(mcp.getCalls().length >= 8, "MCP HTTP should record call logs");
   } finally {
@@ -399,7 +399,7 @@ async function checkWorkspaceSandboxAndBrowser() {
     db.exec("CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT NOT NULL);");
     db.exec("CREATE VIRTUAL TABLE docs USING fts5(body);");
     db.run("INSERT INTO items (name) VALUES (?)", "alpha");
-    db.run("INSERT INTO docs (body) VALUES (?)", "gravityforge neural audio pipeline");
+    db.run("INSERT INTO docs (body) VALUES (?)", "kiri neural audio pipeline");
     db.reopen();
     const row = db.get("SELECT name FROM items WHERE id = 1");
     assertEqual(row?.name, "alpha");
@@ -412,7 +412,7 @@ async function checkWorkspaceSandboxAndBrowser() {
     const audioTools = await detectAudioTools();
     assert(audioTools.espeakNg.available, "espeak-ng must be available");
     const wav = await generateSpeechWav({
-      text: "GravityForge neural test",
+      text: "Kiri neural test",
       outputPath: sb.resolve("voice-test.wav"),
     });
     assert(wav.bytes > 1000, "Generated WAV must be non-trivial");
@@ -474,7 +474,7 @@ async function checkWorkspaceSandboxAndBrowser() {
     const result = await browser.evaluate(() => {
       window.__GF_E2E_TAURI__.emit("voice-audio-level", { source: "tts", rms: 0.42 });
       return {
-        firstRun: window.localStorage.getItem("gravityforge.first-run.v1"),
+        firstRun: window.localStorage.getItem("kiri.first-run.v1"),
         canvasOk: window.__canvasOk,
         voicePhase: window.__voiceStatus?.phase,
         audioEvents: window.__audioEvents,

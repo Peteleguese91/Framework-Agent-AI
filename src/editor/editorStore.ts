@@ -45,7 +45,7 @@ interface State {
   checkExternal: () => Promise<void>;
 }
 
-const EDITOR_STATE_KEY = "gravityforge.editor";
+const EDITOR_STATE_KEY = "kiri.editor";
 let persistQueue: Promise<void> = Promise.resolve();
 
 function persist(tabs: EditorTab[], activePath: string | null): void {
